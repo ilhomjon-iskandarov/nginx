@@ -5,7 +5,8 @@ const { WIN } = require('./tizim');
 const holat = require('./holat');
 const t = require('./tekshiruv');
 const { ADAPTER, tekshirVaTuzat, ozgarganmi, saytOchir } = require('./saytlar');
-const { usta, rootTekshir, tuzatishHisobot, sslBajar } = require('./usta');
+const { usta, rootTekshir, tuzatishHisobot, sslBajar, yangilashTaklif } = require('./usta');
+const yangilanish = require('./yangilanish');
 const { version } = require('../package.json');
 
 const sudo = WIN ? '' : 'sudo ';
@@ -23,6 +24,7 @@ function ajrat(argv) {
     else if (a === '--domain' || a === '--domen' || a === '-d') opt.domain = qiymat();
     else if (a === '--upload' || a === '-u') opt.upload = qiymat();
     else if (a === '--yes' || a === '--ha' || a === '-y') opt.yes = true;
+    else if (a === '--yangila') opt.yangila = true;
     else if (a === '--ssl') opt.ssl = true;
     else if (a === '--no-ssl') opt.noSsl = true;
     else if (a === '--help' || a === '-h') opt._.unshift('yordam');
@@ -45,6 +47,7 @@ ${q('Ishlatish:')}
   nginxuz royxat              Sozlangan saytlar va fayl yo'llari
   ${sudo}nginxuz ochir <domen>    Sayt sozlamasini o'chirish
   ${sudo}nginxuz ssl <domen>      Bepul HTTPS o'rnatish (faqat Linux)
+  ${sudo}nginxuz yangila          Nginx'ni eng so'nggi versiyaga yangilash (faqat Linux)
   nginxuz yordam              Shu yordam
 
 ${q('Savolsiz ishlatish (skriptlar uchun):')}
@@ -55,6 +58,7 @@ ${q('Savolsiz ishlatish (skriptlar uchun):')}
   --upload, -u <MB>       Yuklanadigan faylning eng katta hajmi (standart: 10)
   --yes, -y               Hech narsa so'ramasdan bajarish
   --ssl / --no-ssl        HTTPS o'rnatish / o'rnatmaslik
+  --yangila               Nginx eskirgan bo'lsa, savolsiz yangilash
 `);
   return 0;
 }
@@ -171,8 +175,24 @@ function ssl(opt) {
   return sslBajar(x.sayt, x.info) ? 0 : 1;
 }
 
+async function yangila(opt) {
+  if (WIN) {
+    ui.xato("Nginx'ni avtomatik yangilash hozircha faqat Linux serverlarda ishlaydi.");
+    return 1;
+  }
+  if (!rootTekshir()) return 1;
+  const info = ADAPTER.nginx.topish();
+  if (!info) {
+    ui.xato(`Nginx o'rnatilmagan. Boshlash uchun:  ${sudo}nginxuz`);
+    return 1;
+  }
+  await yangilashTaklif(info, opt, true);
+  return 0;
+}
+
 async function buyruq(opt) {
   const b = (opt._[0] || '').toLowerCase().replace(/['`‘’]/g, '');
+  if (['', 'yangi', 'tekshir', 'royxat', 'ochir', 'ssl', 'yangila'].includes(b)) await yangilanish.tekshir(opt);
   switch (b) {
     case '':
     case 'yangi':
@@ -187,6 +207,8 @@ async function buyruq(opt) {
       return ochir(opt);
     case 'ssl':
       return ssl(opt);
+    case 'yangila':
+      return yangila(opt);
     case 'yordam':
       return yordam();
     case 'versiya':

@@ -68,7 +68,8 @@ Bo'ldi. Sayt ochiq.
 
 | | Savol | Javob «yo'q» bo'lsa |
 |---|---|---|
-| 🧱 | Nginx o'rnatilganmi? | O'rnatish buyrug'ini ko'rsatadi, rozi bo'lsangiz o'zi o'rnatadi |
+| 🧱 | Nginx o'rnatilganmi? | Rozi bo'lsangiz eng so'nggi barqaror versiyasini o'zi o'rnatadi |
+| ⏫ | Nginx eskirmaganmi? | Eskirgan bo'lsa yangilashni taklif qiladi; mavjud saytlar va sozlamalar saqlanadi |
 | 🔌 | Portda rostdan loyiha ishlayaptimi? | «Avval loyihani ishga tushiring» deydi va kutib turadi |
 | 🌍 | Domen shu serverga qaraganmi? | Server IP'sini va DNS'ga aynan nima yozish kerakligini ko'rsatadi |
 | 📦 | Qancha katta fayl yuklanadi? | 10 MB deb oladi |
@@ -123,7 +124,7 @@ Faylni butunlay o'chirib yuborgan bo'lsangiz ham — qaytadan yaratadi. Xato bos
 Serverda [Node.js](https://nodejs.org) 16+ bo'lsa bas:
 
 ```bash
-sudo npm install -g github:ilhomjon-iskandarov/nginx
+sudo npm install -g nginxuz
 ```
 
 Keyin:
@@ -134,6 +135,8 @@ sudo nginxuz
 
 `sudo` yozishni unutsangiz ham mayli — o'zi parol so'rab oladi.
 
+nginxuz'ning o'zi ham eskirib qolmaydi: yangi versiyasi chiqsa, ishga tushganda «yangilansinmi?» deb so'raydi. «Ha» desangiz — o'zi yangilanadi, «yo'q» desangiz — bezovta qilmay ishini davom ettiradi.
+
 ## Buyruqlar
 
 ```
@@ -142,6 +145,7 @@ nginxuz tekshir           sozlamalarni tekshirish, buzilganini tuzatish
 nginxuz royxat            sozlangan saytlar va config yo'llari
 nginxuz ochir <domen>     sayt sozlamasini o'chirish
 nginxuz ssl <domen>       bepul HTTPS (Let's Encrypt, faqat Linux)
+nginxuz yangila           Nginx'ni eng so'nggi versiyaga yangilash (faqat Linux)
 nginxuz yordam            yordam
 ```
 
@@ -186,7 +190,7 @@ server {
 | | Linux | Windows |
 |---|:---:|:---:|
 | Config yozish, tekshirish, tuzatish | ✅ | ✅ |
-| Nginx'ni avtomatik o'rnatish | ✅ | — (yo'riqnoma beradi) |
+| Nginx'ni avtomatik o'rnatish va yangilash | ✅ | — (yo'riqnoma beradi) |
 | Bepul HTTPS | ✅ | — |
 
 Windows'da Nginx'ni [nginx.org](https://nginx.org/en/download.html) dan yuklab `C:\nginx` ga oching. Boshqa joyda bo'lsa, `NGINXUZ_NGINX` o'zgaruvchisiga `nginx.exe` yo'lini yozing.
@@ -196,12 +200,15 @@ Windows'da Nginx'ni [nginx.org](https://nginx.org/en/download.html) dan yuklab `
 
 <br>
 
-**Sinalgan** (toza Debian konteynerida va Windows'da haqiqiy `nginx.exe` bilan): o'rnatish (`apt`), proxy, WebSocket, fayl hajmi chegarasi (limitdan katta fayl → 413), buzilgan config'ni qayta yozish, o'chirilgan faylni tiklash, sudo orqali ishga tushish.
+**Sinalgan** (toza Debian 12 va Ubuntu 26.04 konteynerlarida, Windows'da haqiqiy `nginx.exe` bilan): o'rnatish, eski Nginx'ni 1.30 ga yangilash (mavjud saytlar saqlangan holda), proxy, WebSocket, fayl hajmi chegarasi (limitdan katta fayl → 413), buzilgan config'ni qayta yozish, o'chirilgan faylni tiklash, sudo orqali ishga tushish, certbot'ni o'rnatish.
 
 **Hali haqiqiy sharoitda sinalmagan:**
 
-- `nginxuz ssl` — haqiqiy sertifikat olish (buning uchun serverga qaragan haqiqiy domen kerak);
-- `dnf`, `yum`, `pacman`, `zypper`, `apk` orqali o'rnatish.
+- Nginx'ni systemd ostida ishlab turgan jonli serverda yangilash (konteynerlarda systemd yo'q). Muhim serverda avval zaxira oling;
+- `nginxuz ssl` — sertifikat olingandan keyingi qadamlar;
+- `dnf`, `yum`, `pacman`, `zypper`, `apk` orqali o'rnatish. Eng so'nggi versiya rasmiy nginx.org omboridan faqat Debian va Ubuntu'da olinadi, boshqa tizimlarda tizim omboridagi versiya o'rnatiladi.
+
+Qo'shimcha Nginx modullari (`modules-enabled`) bor serverlarda nginxuz ataylab ehtiyot bo'ladi: faqat tizim omboridagi versiyagacha yangilaydi.
 
 Shulardan birini sinab ko'rsangiz — natijasini issue qilib yozing, katta yordam bo'ladi.
 
@@ -212,7 +219,7 @@ Shulardan birini sinab ko'rsangiz — natijasini issue qilib yozing, katta yorda
 
 <br>
 
-- Serverning tashqi IP manzilini bilish uchun `api.ipify.org` ga bitta so'rov ketadi. Boshqa hech qayerga hech narsa yuborilmaydi.
+- Internetga uchta joyga so'rov ketadi: serverning tashqi IP manzili uchun `api.ipify.org`, Nginx'ning so'nggi versiyasi uchun `nginx.org`, nginxuz'ning so'nggi versiyasi uchun `registry.npmjs.org`. Hech qanday ma'lumotingiz yuborilmaydi.
 - Cloudflare'da «Proxied» (to'q sariq bulutcha) yoqilgan bo'lsa, DNS tekshiruvi «boshqa manzilga qaragan» deydi. Bu normal — «Baribir davom et»ni tanlang.
 - nginxuz o'z ma'lumotlarini `/etc/nginxuz/` da (Windows: `%ProgramData%\nginxuz\`) saqlaydi. Config'ni qayta yozib bera olishining siri shu.
 - Hozircha faqat Nginx. Apache — keyingi rejalarda.

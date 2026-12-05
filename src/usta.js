@@ -55,11 +55,54 @@ function qoldaOrnatish() {
   ui.malumot("O'rnatgach, nginxuz'ni qaytadan ishga tushiring.");
 }
 
+async function yangilashTaklif(info, opt, majburiy = false) {
+  if (WIN) return info;
+  const bor = ornat.versiya(info.bin);
+  const songgi = await ornat.songgiVersiya();
+  if (!bor || !songgi) {
+    if (majburiy) ui.ogoh("Eng so'nggi versiyani aniqlab bo'lmadi (internetga chiqish yo'qmi?).");
+    return info;
+  }
+  if (!ornat.kichik(bor, songgi)) {
+    if (majburiy) ui.ok(`Nginx eng so'nggi versiyada: ${bor}`);
+    return info;
+  }
+  const h = holat.oqi();
+  if (!majburiy && h.nginxSoralgan === songgi) return info;
+
+  ui.ogoh(`Nginx eskirgan: sizda ${bor}, eng so'nggi barqaror versiya — ${songgi}.`);
+  const m = ornat.menejer();
+  if (!m) return info;
+  ui.malumot("Yangilash paytida saytlar bir necha soniya to'xtab turishi mumkin. Mavjud sozlamalar saqlanadi.");
+  const rozi = opt.yes ? Boolean(opt.yangila) : await ui.haYoq('Hozir yangilansinmi?', true);
+  h.nginxSoralgan = songgi;
+  holat.saqla(h);
+  if (!rozi) {
+    ui.malumot(`Mayli. Keyinroq yangilash:  ${ui.rang.qalin('sudo nginxuz yangila')}`);
+    return info;
+  }
+
+  ui.jarayon('Nginx yangilanmoqda, bir-ikki daqiqa kuting...');
+  const r = await ornat.yangila(info, m);
+  if (!r.ok) {
+    ui.xato(r.qaytarildi ? "Yangilab bo'lmadi — Nginx avvalgi versiyasiga qaytarildi, saytlar ishlayapti." : "Yangilab bo'lmadi:");
+    if (r.chiqish) ui.blok(r.chiqish);
+  } else if (r.yangi === r.eski) {
+    ui.malumot(`Tizimingiz omborida ${r.eski} dan yangisi yo'q.`);
+  } else {
+    ui.ok(`Nginx yangilandi: ${r.eski} → ${r.yangi}`);
+    if (!r.ishgaTushdi) ui.ogoh("Nginx'ni qayta ishga tushirib bo'lmadi — qo'lda tekshiring: sudo systemctl restart nginx");
+    if (r.modullar) ui.malumot("Serverda qo'shimcha Nginx modullari borligi uchun faqat tizim omboridagi versiyagacha yangilandi.");
+  }
+  return ADAPTER.nginx.topish() || info;
+}
+
 async function nginxTayyorla(opt) {
   const bor = ADAPTER.nginx.topish();
   if (bor) {
-    ui.ok(`Nginx o'rnatilgan: ${bor.bin}`);
-    return bor;
+    const v = ornat.versiya(bor.bin);
+    ui.ok(`Nginx o'rnatilgan${v ? ` (${v})` : ''}: ${bor.bin}`);
+    return yangilashTaklif(bor, opt);
   }
   ui.ogoh("Nginx bu serverda o'rnatilmagan.");
   const m = ornat.menejer();
@@ -68,13 +111,13 @@ async function nginxTayyorla(opt) {
     throw new Toxta(1);
   }
   ui.malumot(`O'rnatish buyrug'i:  ${ui.rang.qalin(ornat.buyruq('nginx', m))}`);
-  if (!opt.yes && !(await ui.haYoq("Hozir o'zim o'rnatib beraymi?", true))) {
+  if (!opt.yes && !(await ui.haYoq("Hozir o'zim eng so'nggi versiyasini o'rnatib beraymi?", true))) {
     ui.malumot("Mayli. Yuqoridagi buyruq bilan o'rnatib, nginxuz'ni qaytadan ishga tushiring.");
     throw new Toxta(0);
   }
   ui.yop();
   ui.jarayon("Nginx o'rnatilmoqda, bir-ikki daqiqa kuting...");
-  if (!ornat.ornat('nginx', m)) {
+  if (!(await ornat.nginxOrnat(m))) {
     ui.xato("O'rnatib bo'lmadi — yuqoridagi xabarni o'qing.");
     throw new Toxta(1);
   }
@@ -83,7 +126,7 @@ async function nginxTayyorla(opt) {
     ui.xato("Nginx o'rnatildi, lekin uni topib bo'lmadi.");
     throw new Toxta(1);
   }
-  ui.ok("Nginx o'rnatildi");
+  ui.ok(`Nginx o'rnatildi (${ornat.versiya(info.bin) || '?'})`);
   return info;
 }
 
@@ -394,4 +437,4 @@ async function usta(opt) {
   }
 }
 
-module.exports = { usta, rootTekshir, tuzatishHisobot, sslBajar };
+module.exports = { usta, rootTekshir, tuzatishHisobot, sslBajar, yangilashTaklif };
