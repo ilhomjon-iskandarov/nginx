@@ -13,6 +13,7 @@
 
 **Nginx config'ni o'zi yozib beradigan, o'zbekcha gapiradigan CLI.**
 
+![npm](https://img.shields.io/npm/v/nginxuz)
 ![litsenziya](https://img.shields.io/badge/litsenziya-MIT-green)
 ![node](https://img.shields.io/badge/node-%3E%3D16-blue)
 ![kutubxonalar](https://img.shields.io/badge/tashqi%20kutubxonalar-0-orange)
@@ -124,7 +125,7 @@ Faylni butunlay o'chirib yuborgan bo'lsangiz ham — qaytadan yaratadi. Xato bos
 Serverda [Node.js](https://nodejs.org) 16+ bo'lsa bas:
 
 ```bash
-sudo npm install -g github:ilhomjon-iskandarov/nginx
+sudo npm install -g nginxuz
 ```
 
 Keyin:
