@@ -1,0 +1,219 @@
+'use strict';
+
+const ui = require('./ui');
+const { WIN } = require('./tizim');
+const holat = require('./holat');
+const t = require('./tekshiruv');
+const { ADAPTER, tekshirVaTuzat, ozgarganmi, saytOchir } = require('./saytlar');
+const { usta, rootTekshir, tuzatishHisobot, sslBajar } = require('./usta');
+const { version } = require('../package.json');
+
+const sudo = WIN ? '' : 'sudo ';
+
+function ajrat(argv) {
+  const opt = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const qiymat = () => {
+      const v = argv[++i];
+      if (v === undefined) throw new Error(`${a} dan keyin qiymat yozilishi kerak.`);
+      return v;
+    };
+    if (a === '--port' || a === '-p') opt.port = qiymat();
+    else if (a === '--domain' || a === '--domen' || a === '-d') opt.domain = qiymat();
+    else if (a === '--upload' || a === '-u') opt.upload = qiymat();
+    else if (a === '--yes' || a === '--ha' || a === '-y') opt.yes = true;
+    else if (a === '--ssl') opt.ssl = true;
+    else if (a === '--no-ssl') opt.noSsl = true;
+    else if (a === '--help' || a === '-h') opt._.unshift('yordam');
+    else if (a === '--version' || a === '-v') opt._.unshift('versiya');
+    else if (a.startsWith('-')) throw new Error(`Noma'lum bayroq: ${a}   (yordam: nginxuz yordam)`);
+    else opt._.push(a);
+  }
+  return opt;
+}
+
+function yordam() {
+  const q = ui.rang.qalin;
+  console.log(`
+${q('nginxuz')} v${version} — Nginx sozlamasini siz uchun yozib beradi
+
+${q('Ishlatish:')}
+  ${sudo}nginxuz                  Yangi saytni sozlash (savol-javob orqali)
+  ${sudo}nginxuz tekshir          Sozlamalarni tekshirish. Qo'lda tahrirda xato
+                              qilingan bo'lsa, faylni qaytadan to'liq yozadi
+  nginxuz royxat              Sozlangan saytlar va fayl yo'llari
+  ${sudo}nginxuz ochir <domen>    Sayt sozlamasini o'chirish
+  ${sudo}nginxuz ssl <domen>      Bepul HTTPS o'rnatish (faqat Linux)
+  nginxuz yordam              Shu yordam
+
+${q('Savolsiz ishlatish (skriptlar uchun):')}
+  ${sudo}nginxuz --port 3000 --domain example.uz --upload 50 --yes
+
+  --port, -p <son>        Loyiha ishlayotgan port
+  --domain, -d <domen>    Domen nomi
+  --upload, -u <MB>       Yuklanadigan faylning eng katta hajmi (standart: 10)
+  --yes, -y               Hech narsa so'ramasdan bajarish
+  --ssl / --no-ssl        HTTPS o'rnatish / o'rnatmaslik
+`);
+  return 0;
+}
+
+function tekshir() {
+  if (!rootTekshir()) return 1;
+  const saytlar = Object.values(holat.oqi().saytlar);
+  if (!saytlar.length) {
+    ui.malumot(`Hali birorta sayt sozlanmagan. Boshlash uchun:  ${ui.rang.qalin(`${sudo}nginxuz`)}`);
+    return 0;
+  }
+
+  let kod = 0;
+  for (const nom of ['nginx']) {
+    const meniki = saytlar.filter((s) => s.server === nom);
+    if (!meniki.length) continue;
+    const info = ADAPTER[nom].topish();
+    if (!info) {
+      ui.xato(`${nom} topilmadi, holbuki unga ${meniki.length} ta sayt sozlangan.`);
+      kod = 1;
+      continue;
+    }
+
+    ui.jarayon(`${info.korinish} sozlamalari tekshirilmoqda...`);
+    const natija = tekshirVaTuzat(info);
+    tuzatishHisobot(natija);
+    const tuzatilgan = new Set(natija.tuzatilgan.map((x) => x.domain));
+
+    if (!natija.ok) {
+      ui.xato(`${info.korinish} sozlamalarida xato qoldi:`);
+      ui.blok(natija.chiqish);
+      ui.malumot("Bu xato nginxuz yaratmagan faylda, shuning uchun nginxuz unga tegmadi. Uni o'zingiz tuzating.");
+      kod = 1;
+      continue;
+    }
+    for (const s of meniki) {
+      if (tuzatilgan.has(s.domain)) continue;
+      ui.ok(ozgarganmi(s) ? `${s.domain} — qo'lda o'zgartirilgan, xato yo'q` : `${s.domain} — joyida`);
+    }
+    const yuk = ADAPTER[nom].qaytaYukla(info);
+    if (yuk.ok) ui.ok(`${yuk.xabar} — o'zgarishlar kuchga kirdi`);
+    else {
+      ui.ogoh(`${info.korinish}'ni qayta yuklab bo'lmadi:`);
+      ui.blok(yuk.xabar);
+      kod = 1;
+    }
+  }
+  return kod;
+}
+
+function royxat() {
+  const saytlar = Object.values(holat.oqi().saytlar);
+  if (!saytlar.length) {
+    ui.malumot(`Hali birorta sayt sozlanmagan. Boshlash uchun:  ${ui.rang.qalin(`${sudo}nginxuz`)}`);
+    return 0;
+  }
+  for (const s of saytlar) {
+    console.log('');
+    console.log(`${ui.rang.qalin(ui.rang.kok(s.domain))}${s.aliases && s.aliases.length ? ui.rang.xira(`  (+ ${s.aliases.join(', ')})`) : ''}`);
+    ui.malumot(`Loyiha porti:  ${s.port}`);
+    ui.malumot(`Fayl hajmi:    ${s.uploadMb} MB gacha`);
+    ui.malumot(`HTTPS:         ${s.ssl ? 'bor' : "yo'q"}`);
+    ui.malumot(`Sozlama fayli: ${s.fayl}`);
+  }
+  console.log('');
+  return 0;
+}
+
+function saytTop(kiritilgan, buyruq) {
+  if (!kiritilgan) {
+    ui.xato(`Domenni ham yozing. Masalan:  ${sudo}nginxuz ${buyruq} example.uz`);
+    return null;
+  }
+  const domain = t.domainTozala(kiritilgan);
+  const sayt = domain && holat.oqi().saytlar[domain];
+  if (!sayt) {
+    ui.xato(`${kiritilgan} nginxuz orqali sozlanmagan. Ro'yxatni ko'rish:  nginxuz royxat`);
+    return null;
+  }
+  const info = ADAPTER[sayt.server].topish();
+  if (!info) {
+    ui.xato(`${sayt.server} bu serverda topilmadi.`);
+    return null;
+  }
+  return { sayt, info };
+}
+
+async function ochir(opt) {
+  if (!rootTekshir()) return 1;
+  const x = saytTop(opt._[1], 'ochir');
+  if (!x) return 1;
+  if (!opt.yes && !(await ui.haYoq(`${x.sayt.domain} sozlamasi o'chirilsinmi?`, false))) {
+    ui.malumot("Hech narsa o'zgartirilmadi.");
+    return 0;
+  }
+  saytOchir(x.sayt, x.info);
+  ui.ok(`${x.sayt.domain} sozlamasi o'chirildi`);
+  const ad = ADAPTER[x.sayt.server];
+  if (ad.sinov(x.info).ok) {
+    const yuk = ad.qaytaYukla(x.info);
+    if (yuk.ok) ui.ok(yuk.xabar);
+  }
+  return 0;
+}
+
+function ssl(opt) {
+  if (WIN) {
+    ui.xato("HTTPS o'rnatish hozircha faqat Linux serverlarda ishlaydi.");
+    return 1;
+  }
+  if (!rootTekshir()) return 1;
+  const x = saytTop(opt._[1], 'ssl');
+  if (!x) return 1;
+  return sslBajar(x.sayt, x.info) ? 0 : 1;
+}
+
+async function buyruq(opt) {
+  const b = (opt._[0] || '').toLowerCase().replace(/['`‘’]/g, '');
+  switch (b) {
+    case '':
+    case 'yangi':
+      if (!rootTekshir()) return 1;
+      ui.banner(version);
+      return usta(opt);
+    case 'tekshir':
+      return tekshir();
+    case 'royxat':
+      return royxat();
+    case 'ochir':
+      return ochir(opt);
+    case 'ssl':
+      return ssl(opt);
+    case 'yordam':
+      return yordam();
+    case 'versiya':
+      console.log(version);
+      return 0;
+    default:
+      ui.xato(`Noma'lum buyruq: ${opt._[0]}`);
+      ui.malumot('Buyruqlar ro\'yxati:  nginxuz yordam');
+      return 1;
+  }
+}
+
+async function ishga(argv) {
+  let kod = 1;
+  try {
+    kod = await buyruq(ajrat(argv));
+  } catch (e) {
+    if (e && (e.code === 'EACCES' || e.code === 'EPERM')) {
+      ui.xato(`Ruxsat yetmadi: ${e.path || e.message}`);
+      ui.malumot(WIN ? 'Terminalni «Administrator sifatida» ochib, qaytadan urinib ko\'ring.' : 'sudo bilan ishga tushiring:  sudo nginxuz');
+    } else {
+      ui.xato(e && e.message ? e.message : String(e));
+      if (process.env.NGINXUZ_DEBUG && e && e.stack) console.error(e.stack);
+    }
+  }
+  ui.yop();
+  process.exitCode = kod;
+}
+
+module.exports = { ishga, ajrat };

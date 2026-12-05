@@ -1,0 +1,39 @@
+{
+  "name": "nginxuz",
+  "version": "0.1.0",
+  "description": "Nginx sozlamasini (config) savol-javob orqali o'zi yozib beradigan o'zbek tilidagi CLI",
+  "bin": {
+    "nginxuz": "bin/nginxuz.js"
+  },
+  "main": "src/cli.js",
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "keywords": [
+    "nginx",
+    "config",
+    "reverse-proxy",
+    "cli",
+    "uzbek",
+    "o'zbek",
+    "devops"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ilhomjon-iskandarov/nginx.git"
+  },
+  "homepage": "https://github.com/ilhomjon-iskandarov/nginx#readme",
+  "bugs": {
+    "url": "https://github.com/ilhomjon-iskandarov/nginx/issues"
+  }
+}
