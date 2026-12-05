@@ -6,11 +6,11 @@ const CHIZIQ = '# ' + '-'.repeat(66);
 const KENGAYTMALAR = 'css|js|mjs|map|jpg|jpeg|png|gif|ico|svg|webp|avif|woff|woff2|ttf|eot|mp4|webm|mp3|pdf';
 const XESHLI_PAPKALAR = 'assets|static|_next/static';
 const SONIYASIGA = 30;
-const NAVBAT = 60;
+const NAVBAT = 100;
 
 const turi = (sayt) => sayt.tur || 'proxy';
 const proxyBor = (sayt) => turi(sayt) !== 'statik';
-const zona = (sayt) => `nginxuz_${sayt.domain.replace(/[^a-z0-9]/g, '_')}`;
+const zona = (sayt) => `nginxuz_${sayt.domain.replace(/-/g, '__').replace(/\./g, '_')}`;
 
 function manzil(sayt) {
   const host = sayt.upstream && sayt.upstream.includes(':') ? `[${sayt.upstream}]` : sayt.upstream || '127.0.0.1';
@@ -80,7 +80,7 @@ function umumiy(sayt) {
     '    gzip_min_length 1024;',
     '    gzip_proxied any;',
     '    gzip_vary on;',
-    '    gzip_types text/plain text/css text/xml application/json application/javascript application/xml application/rss+xml image/svg+xml;',
+    '    gzip_types text/plain text/css text/xml text/javascript application/json application/javascript application/xml application/rss+xml image/svg+xml;',
     '',
     '    # Xavfsizlik sarlavhalari',
     '    add_header X-Content-Type-Options "nosniff" always;',
@@ -95,12 +95,10 @@ function umumiy(sayt) {
   return q;
 }
 
-function proxyBlok(sayt, yol, izoh) {
-  const ildiz = yol === '/';
-  const kes = !ildiz && sayt.apiKes;
+function proxyBlok(sayt, joy, kes, izoh) {
   return [
-    `    # ${izoh}`,
-    ildiz ? '    location / {' : `    location ^~ ${yol}/ {`,
+    ...(izoh ? [`    # ${izoh}`] : []),
+    `    location ${joy} {`,
     `        # Bitta IP manzildan soniyasiga ${SONIYASIGA} tadan ko'p so'rov kelsa, ortiqchasi rad etiladi (429)`,
     `        limit_req zone=${zona(sayt)} burst=${NAVBAT} nodelay;`,
     '        limit_req_status 429;',
@@ -161,11 +159,13 @@ function statikBlok(sayt) {
 
 function qoidalar(sayt) {
   const t = turi(sayt);
-  if (t === 'proxy') return proxyBlok(sayt, '/', `Barcha so'rovlar ${sayt.port}-portdagi loyihangizga uzatiladi`);
+  if (t === 'proxy') return proxyBlok(sayt, '/', false, `Barcha so'rovlar ${sayt.port}-portdagi loyihangizga uzatiladi`);
   if (t === 'statik') return statikBlok(sayt);
   const q = [];
   for (const yol of sayt.apiYollar || ['/api']) {
-    q.push(...proxyBlok(sayt, yol, `${yol}/ bilan boshlanadigan so'rovlar ${sayt.port}-portdagi backend'ga uzatiladi`));
+    const kes = Boolean(sayt.apiKes);
+    q.push(...proxyBlok(sayt, `^~ ${yol}/`, kes, `${yol} bilan boshlanadigan so'rovlar ${sayt.port}-portdagi backend'ga uzatiladi`));
+    q.push(...proxyBlok(sayt, `= ${yol}`, kes, null));
   }
   q.push(...statikBlok(sayt));
   return q;
@@ -188,8 +188,13 @@ function nginxConf(sayt, muhit) {
       "    ''      close;",
       '}',
       '',
-      "# So'rovlar sonini cheklash uchun hisoblagich (har bir IP manzil alohida)",
-      `limit_req_zone $binary_remote_addr zone=${zona(sayt)}:10m rate=${SONIYASIGA}r/s;`,
+      "# So'rovlar sonini cheklash: har bir IP manzil alohida sanaladi.",
+      '# Rasm, uslub va skript fayllari hisobga kirmaydi.',
+      'map $uri $nginxuz_mijoz {',
+      '    default $binary_remote_addr;',
+      `    "~*\\.(?:${KENGAYTMALAR})$" "";`,
+      '}',
+      `limit_req_zone $nginxuz_mijoz zone=${zona(sayt)}:10m rate=${SONIYASIGA}r/s;`,
       '',
     );
   }

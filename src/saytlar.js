@@ -152,8 +152,26 @@ function nginxFoydalanuvchi(info) {
 function oqiyOladimi(info, fayl) {
   if (WIN) return null;
   const runuser = top('runuser');
-  if (!runuser) return null;
-  return ishga(runuser, ['-u', nginxFoydalanuvchi(info), '--', 'test', '-r', fayl]).ok;
+  const kim = nginxFoydalanuvchi(info);
+  if (!runuser || !ishga('id', ['-u', kim]).ok) return null;
+  return ishga(runuser, ['-u', kim, '--', 'test', '-r', fayl]).ok;
+}
+
+function sertNomlar(domain) {
+  try {
+    const { X509Certificate } = require('crypto');
+    const san = new X509Certificate(fs.readFileSync(sertYollar(domain).cert)).subjectAltName || '';
+    const nomlar = san.split(',').map((x) => x.trim().replace(/^DNS:/, '').toLowerCase()).filter(Boolean);
+    return nomlar.length ? nomlar : null;
+  } catch {
+    return null;
+  }
+}
+
+function sertQamramaydi(sayt) {
+  const nomlar = sertNomlar(sayt.domain);
+  if (!nomlar) return [];
+  return [sayt.domain, ...(sayt.aliases || [])].filter((n) => !nomlar.includes(n) && !nomlar.includes(n.replace(/^[^.]+/, "*")));
 }
 
 function sertMuddat(domain) {
@@ -177,6 +195,7 @@ module.exports = {
   sslOrnat,
   sertBor,
   sertMuddat,
+  sertQamramaydi,
   nginxFoydalanuvchi,
   oqiyOladimi,
 };

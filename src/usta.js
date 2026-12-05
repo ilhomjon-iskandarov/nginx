@@ -8,7 +8,7 @@ const { WIN, rootmi, yoz, top, ishga, zaxira } = require('./tizim');
 const ornat = require('./ornat');
 const holat = require('./holat');
 const t = require('./tekshiruv');
-const { ADAPTER, saytYoz, tekshirVaTuzat, sslOrnat, sertBor, ozgarganmi, oqiyOladimi, nginxFoydalanuvchi } = require('./saytlar');
+const { ADAPTER, saytYoz, tekshirVaTuzat, sslOrnat, sertBor, sertQamramaydi, ozgarganmi, oqiyOladimi, nginxFoydalanuvchi } = require('./saytlar');
 
 const sudo = WIN ? '' : 'sudo ';
 
@@ -360,7 +360,7 @@ async function apiSora(opt) {
 
 async function papkaRuxsat(papka, info, domain, opt) {
   const index = path.join(papka, 'index.html');
-  if (WIN || !fs.existsSync(index) || oqiyOladimi(info, index) !== false) return papka;
+  if (WIN || oqiyOladimi(info, fs.existsSync(index) ? index : papka) !== false) return papka;
 
   const nishon = `/var/www/${domain}`;
   ui.ogoh(`Nginx (${nginxFoydalanuvchi(info)} foydalanuvchisi) bu papkani o'qiy olmaydi: ${papka}`);
@@ -570,6 +570,13 @@ async function bajar(opt) {
   if (!qollash(sayt, info, mavjud)) return 1;
 
   let https = sayt.ssl;
+  if (https) {
+    const yetmaydi = sertQamramaydi(sayt);
+    if (yetmaydi.length) {
+      ui.ogoh(`Mavjud SSL sertifikat ${yetmaydi.join(', ')} ni qamramaydi.`);
+      ui.malumot(`Sertifikatni yangilash:  ${ui.rang.qalin(`sudo nginxuz ssl ${domain}`)}`);
+    }
+  }
   if (!WIN && !https && !opt.noSsl) {
     if (!dnsOk) {
       ui.bosh();

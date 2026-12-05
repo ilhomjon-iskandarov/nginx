@@ -6,7 +6,7 @@ const ui = require('./ui');
 const { WIN, top, ishga } = require('./tizim');
 const t = require('./tekshiruv');
 const { nomlar } = require('./shablon');
-const { ADAPTER, ozgarganmi, sertBor, sertMuddat, oqiyOladimi, nginxFoydalanuvchi } = require('./saytlar');
+const { ADAPTER, ozgarganmi, sertBor, sertMuddat, sertQamramaydi, oqiyOladimi, nginxFoydalanuvchi } = require('./saytlar');
 
 const sudo = WIN ? '' : 'sudo ';
 
@@ -98,7 +98,7 @@ async function tashxis(sayt, info) {
   }
 
   if (nginxIshlayapti) {
-    const r = await t.nginxSorov(kanon);
+    const r = await t.nginxSorov(kanon, sayt.ssl && sertBor(sayt.domain));
     if (r.kod && r.kod < 400) yaxshi(`Nginx bu sayt uchun javob beryapti (HTTP ${r.kod})`);
     else if (r.kod === 502 || r.kod === 504) yomon(`Nginx loyihaga ulana olmayapti (HTTP ${r.kod})`, `${sayt.port}-portdagi loyiha ishlayotganini tekshiring.`);
     else if (r.kod === 403) yomon('Nginx «403 Forbidden» qaytaryapti', "Odatda sayt papkasiga ruxsat yo'q yoki index.html yo'q.");
@@ -134,6 +134,8 @@ async function tashxis(sayt, info) {
     else if (kun < 0) yomon(`SSL sertifikat muddati ${-kun} kun oldin tugagan`, `${sudo}nginxuz ssl ${sayt.domain}`);
     else if (kun < 15) ogoh(`SSL sertifikat ${kun} kundan keyin tugaydi`, 'sudo certbot renew');
     else yaxshi(`SSL sertifikat yaroqli (yana ${kun} kun)`);
+    const yetmaydi = kun === null ? [] : sertQamramaydi(sayt);
+    if (yetmaydi.length) yomon(`SSL sertifikat ${yetmaydi.join(', ')} uchun yaroqsiz`, `${sudo}nginxuz ssl ${sayt.domain}`);
     if (kun !== null && kun >= 0) {
       if (avtoYangilanish()) yaxshi('Sertifikat avtomatik yangilanadi');
       else ogoh("Sertifikatni avtomatik yangilash yoqilmaganga o'xshaydi", 'Tekshirish: sudo certbot renew --dry-run');

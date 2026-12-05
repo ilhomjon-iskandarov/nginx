@@ -84,7 +84,7 @@ test('frontend + backend bitta domenda', () => {
   assert.match(m, /location \^~ \/api\/ \{/);
   assert.match(m, /location \^~ \/socket\.io\/ \{/);
   assert.match(m, /proxy_pass http:\/\/127\.0\.0\.1:3000;/);
-  assert.match(m, /limit_req_zone \$binary_remote_addr zone=nginxuz_a_uz:10m/);
+  assert.match(m, /limit_req_zone \$nginxuz_mijoz zone=nginxuz_a_uz:10m/);
   assert.equal(m.split('add_header').length - 1, 2);
   const kesilgan = nginxConf({ ...sayt, apiYollar: ['/api'], apiKes: true }, { ipv6: false, acmeDir: null, ssl: null });
   assert.match(kesilgan, /proxy_pass http:\/\/127\.0\.0\.1:3000\/;/);
@@ -130,4 +130,22 @@ test('yangi bayroqlar', () => {
   assert.equal(o.www, 'wwwga');
   assert.throws(() => ajrat(['--tur', 'boshqa']));
   assert.throws(() => ajrat(['--www', 'ha']));
+});
+
+test('slashsiz backend manzili va zona nomi', () => {
+  const asos = { aliases: [], tur: 'aralash', papka: '/var/www/a', port: 3000, upstream: '127.0.0.1', uploadMb: 10, apiYollar: ['/graphql'] };
+  const m = nginxConf({ ...asos, domain: 'a-b.uz' }, { ipv6: false, acmeDir: null, ssl: null });
+  assert.match(m, /location = \/graphql \{/);
+  assert.match(m, /location \^~ \/graphql\/ \{/);
+  assert.match(m, /zone=nginxuz_a__b_uz:10m/);
+  assert.match(nginxConf({ ...asos, domain: 'a.b.uz' }, { ipv6: false, acmeDir: null, ssl: null }), /zone=nginxuz_a_b_uz:10m/);
+});
+
+test('ufw holati', () => {
+  const { ufwOchiq } = require('../src/tashxis');
+  const chiqish = ['Status: active', '', 'To                         Action      From', '--                         ------      ----', '22/tcp                     ALLOW       Anywhere', 'Nginx HTTP                 ALLOW       Anywhere', '8080,443/tcp               ALLOW       Anywhere', '53/udp                     ALLOW       Anywhere'].join('\n');
+  assert.equal(ufwOchiq(chiqish, 80), true);
+  assert.equal(ufwOchiq(chiqish, 443), true);
+  assert.equal(ufwOchiq('Status: active\n\n22/tcp                     ALLOW       Anywhere\n80/tcp                     DENY        Anywhere', 80), false);
+  assert.equal(ufwOchiq('80                         ALLOW       Anywhere', 80), true);
 });

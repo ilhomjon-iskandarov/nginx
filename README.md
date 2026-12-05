@@ -217,7 +217,7 @@ So'ramaydi, shunchaki qiladi:
 
 - **gzip** — matn, CSS, JS va JSON siqib yuboriladi;
 - **kesh** — statik fayllar uchun;
-- **so'rovlar chegarasi** — bitta IP manzildan backend'ga soniyasiga 30 tadan ko'p so'rov kelsa, ortiqchasi `429` oladi (bir zumlik 60 talik to'lqinga ruxsat bor). Fayllarga chegara qo'yilmaydi;
+- **so'rovlar chegarasi** — bitta IP manzildan backend'ga soniyasiga 30 tadan ko'p so'rov kelsa, ortiqchasi `429` oladi (bir zumlik 100 talik to'lqinga ruxsat bor). Rasm, CSS va JS fayllari hisobga kirmaydi;
 - **xavfsizlik** — `X-Content-Type-Options: nosniff`, `Referrer-Policy`, Nginx versiyasi yashiriladi;
 - **Cloudflare** — domen Cloudflare ortida bo'lsa, o'zi sezadi va mijozning haqiqiy IP manzilini tiklaydi. Aks holda chegara hamma foydalanuvchini bitta IP deb sanab qo'ygan bo'lardi;
 - **www** — `www.example.uz` ham shu serverga qaragan bo'lsa, qaysi biri asosiy bo'lishini so'raydi va ikkinchisini 301 bilan yo'naltiradi.
@@ -292,7 +292,7 @@ Shulardan birini sinab ko'rsangiz — natijasini issue qilib yozing, katta yorda
 - Internetga uchta joyga so'rov ketadi: serverning tashqi IP manzili uchun `api.ipify.org`, Nginx'ning so'nggi versiyasi uchun `nginx.org`, nginxuz'ning so'nggi versiyasi uchun `registry.npmjs.org`. Hech qanday ma'lumotingiz yuborilmaydi.
 - Cloudflare'da «Proxied» (to'q sariq bulutcha) yoqilgan bo'lsa, nginxuz buni taniydi. Lekin A yozuvi rostdan shu serverga qaraganini tekshira olmaydi — buni Cloudflare panelida o'zingiz ko'rib qo'ying.
 - Statik saytda fayllar `/var/www/<domen>` ga nusxalangan bo'lsa, har yangi build'dan keyin ularni o'sha papkaga qayta nusxalash kerak.
-- So'rovlar chegarasi (soniyasiga 30 ta) sizga kam bo'lsa, config'dagi `rate=30r/s` va `burst=60` ni o'zgartirib, `nginxuz tekshir` qiling.
+- So'rovlar chegarasi (soniyasiga 30 ta) sizga kam bo'lsa, config'dagi `rate=30r/s` va `burst=100` ni o'zgartirib, `nginxuz tekshir` qiling.
 - nginxuz o'z ma'lumotlarini `/etc/nginxuz/` da (Windows: `%ProgramData%\nginxuz\`) saqlaydi. Config'ni qayta yozib bera olishining siri shu.
 - Hozircha faqat Nginx. Apache — keyingi rejalarda.
 

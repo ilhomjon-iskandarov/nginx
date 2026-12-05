@@ -177,7 +177,20 @@ function sorov(opts, ms = 5000) {
   });
 }
 
-const nginxSorov = (domain) => sorov({ host: '127.0.0.1', port: 80, path: '/', headers: { Host: domain } });
+function nginxSorov(domain, ssl) {
+  if (!ssl) return sorov({ host: '127.0.0.1', port: 80, path: '/', headers: { Host: domain } });
+  return new Promise((hal) => {
+    const req = https.get(
+      { host: '127.0.0.1', port: 443, path: '/', servername: domain, headers: { Host: domain }, rejectUnauthorized: false, timeout: 5000 },
+      (res) => {
+        res.resume();
+        hal({ kod: res.statusCode });
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error('javob kelmadi')));
+    req.on('error', (e) => hal({ kod: null, xato: e.code || e.message }));
+  });
+}
 const tashqiSorov = (domain) => sorov({ host: domain, port: 80, path: '/', family: 4 });
 
 module.exports = {
