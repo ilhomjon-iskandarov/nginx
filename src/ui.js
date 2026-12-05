@@ -36,7 +36,7 @@ function och() {
     process.exit(130);
   });
   men.on('close', () => {
-    if (rl !== men) return; // o'zimiz yopganmiz
+    if (rl !== men) return;
     rl = null;
     kirishTugadi = true;
     if (kutuvchi) {

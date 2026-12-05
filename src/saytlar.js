@@ -4,6 +4,7 @@ const fs = require('fs');
 const { spawnSync } = require('child_process');
 const { WIN, top, yoz, hash, faylHash, zaxira, yolNorm } = require('./tizim');
 const holat = require('./holat');
+const ornat = require('./ornat');
 const { nginxConf } = require('./shablon');
 
 const ADAPTER = { nginx: require('./nginx') };
@@ -105,14 +106,22 @@ function saytOchir(sayt, info) {
 
 function sslOrnat(sayt, info) {
   const ad = ADAPTER[sayt.server];
-  const certbot = top('certbot');
-  if (!certbot) return { ok: false, sabab: 'certbot-yoq' };
+  let certbot = top('certbot');
+  if (!certbot) {
+    const m = ornat.menejer();
+    if (!m) return { ok: false, sabab: 'certbot-yoq' };
+    if (!ornat.ornat('certbot', m)) return { ok: false, sabab: 'certbot-ornatilmadi', buyruq: ornat.buyruq('certbot', m) };
+    certbot = top('certbot');
+    if (!certbot) return { ok: false, sabab: 'certbot-yoq' };
+  }
 
   fs.mkdirSync(`${ACME_PAPKA}/.well-known/acme-challenge`, { recursive: true });
 
-  const args = ['certonly', '--webroot', '-w', ACME_PAPKA, '--cert-name', sayt.domain, '-d', sayt.domain];
+  const args = ['certonly', '--non-interactive', '--agree-tos', '--webroot', '-w', ACME_PAPKA, '--cert-name', sayt.domain, '-d', sayt.domain];
   for (const a of sayt.aliases || []) args.push('-d', a);
-  args.push('--deploy-hook', `"${info.bin}" -s reload`);
+  args.push(sayt.email ? '--email' : '--register-unsafely-without-email');
+  if (sayt.email) args.push(sayt.email);
+  args.push('--deploy-hook', `${info.bin} -s reload`);
 
   const r = spawnSync(certbot, args, { stdio: 'inherit' });
   if (r.status !== 0 || !sertBor(sayt.domain)) return { ok: false, sabab: 'certbot-xato' };

@@ -67,14 +67,14 @@ async function nginxTayyorla(opt) {
     qoldaOrnatish();
     throw new Toxta(1);
   }
-  ui.malumot(`O'rnatish buyrug'i:  ${ui.rang.qalin(ornat.buyruq(m))}`);
+  ui.malumot(`O'rnatish buyrug'i:  ${ui.rang.qalin(ornat.buyruq('nginx', m))}`);
   if (!opt.yes && !(await ui.haYoq("Hozir o'zim o'rnatib beraymi?", true))) {
     ui.malumot("Mayli. Yuqoridagi buyruq bilan o'rnatib, nginxuz'ni qaytadan ishga tushiring.");
     throw new Toxta(0);
   }
-  ui.yop(); // o'rnatuvchi terminalga o'zi yozadi
+  ui.yop();
   ui.jarayon("Nginx o'rnatilmoqda, bir-ikki daqiqa kuting...");
-  if (!ornat.ornat(m)) {
+  if (!ornat.ornat('nginx', m)) {
     ui.xato("O'rnatib bo'lmadi — yuqoridagi xabarni o'qing.");
     throw new Toxta(1);
   }
@@ -234,7 +234,9 @@ async function uploadSora(opt) {
 }
 
 function sslBajar(sayt, info) {
-  ui.yop(); // certbot terminaldan o'zi foydalanadi
+  ui.yop();
+  if (!top('certbot')) ui.jarayon("HTTPS uchun certbot kerak — o'rnatilmoqda...");
+  ui.jarayon("Let's Encrypt'dan sertifikat olinmoqda...");
   const r = sslOrnat(sayt, info);
   if (r.ok) {
     const y = ADAPTER[sayt.server].qaytaYukla(info);
@@ -244,8 +246,12 @@ function sslBajar(sayt, info) {
   }
   if (r.sabab === 'certbot-yoq') {
     ui.ogoh("HTTPS uchun certbot dasturi kerak, u o'rnatilmagan.");
-    ui.malumot(`O'rnatish:  ${ui.rang.qalin('sudo apt install certbot')}   ${ui.rang.xira('(yoki: sudo dnf install certbot)')}`);
+    ui.malumot("Uni o'zingiz o'rnating (masalan: sudo apt install certbot).");
     ui.malumot(`Keyin:      ${ui.rang.qalin(`sudo nginxuz ssl ${sayt.domain}`)}`);
+  } else if (r.sabab === 'certbot-ornatilmadi') {
+    ui.xato("certbot'ni o'rnatib bo'lmadi — yuqoridagi xabarni o'qing.");
+    ui.malumot(`Qo'lda o'rnatish:  ${ui.rang.qalin(r.buyruq)}`);
+    ui.malumot(`Keyin:             ${ui.rang.qalin(`sudo nginxuz ssl ${sayt.domain}`)}`);
   } else if (r.sabab === 'certbot-xato') {
     ui.xato("Sertifikat olib bo'lmadi — yuqoridagi certbot xabarini o'qing.");
     ui.malumot("Ko'p uchraydigan sabab: DNS hali kuchga kirmagan yoki 80-port tashqaridan yopiq.");
