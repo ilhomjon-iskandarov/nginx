@@ -124,7 +124,7 @@ Faylni butunlay o'chirib yuborgan bo'lsangiz ham — qaytadan yaratadi. Xato bos
 Serverda [Node.js](https://nodejs.org) 16+ bo'lsa bas:
 
 ```bash
-sudo npm install -g nginxuz
+sudo npm install -g github:ilhomjon-iskandarov/nginx
 ```
 
 Keyin:
