@@ -5,7 +5,9 @@ const { WIN } = require('./tizim');
 const holat = require('./holat');
 const t = require('./tekshiruv');
 const { ADAPTER, tekshirVaTuzat, ozgarganmi, saytOchir } = require('./saytlar');
-const { usta, rootTekshir, tuzatishHisobot, sslBajar, yangilashTaklif } = require('./usta');
+const { usta, rootTekshir, tuzatishHisobot, sslBajar, yangilashTaklif, tavsif } = require('./usta');
+const { ozgartir } = require('./ozgartir');
+const { tashxis } = require('./tashxis');
 const yangilanish = require('./yangilanish');
 const { version } = require('../package.json');
 
@@ -23,6 +25,13 @@ function ajrat(argv) {
     if (a === '--port' || a === '-p') opt.port = qiymat();
     else if (a === '--domain' || a === '--domen' || a === '-d') opt.domain = qiymat();
     else if (a === '--upload' || a === '-u') opt.upload = qiymat();
+    else if (a === '--tur') opt.tur = qiymat().toLowerCase();
+    else if (a === '--papka') opt.papka = qiymat();
+    else if (a === '--api') opt.api = qiymat();
+    else if (a === '--kes') opt.kes = true;
+    else if (a === '--spa') opt.spa = true;
+    else if (a === '--no-spa') opt.spa = false;
+    else if (a === '--www') opt.www = qiymat().toLowerCase();
     else if (a === '--yes' || a === '--ha' || a === '-y') opt.yes = true;
     else if (a === '--yangila') opt.yangila = true;
     else if (a === '--ssl') opt.ssl = true;
@@ -32,6 +41,8 @@ function ajrat(argv) {
     else if (a.startsWith('-')) throw new Error(`Noma'lum bayroq: ${a}   (yordam: nginxuz yordam)`);
     else opt._.push(a);
   }
+  if (opt.tur && !['proxy', 'statik', 'aralash'].includes(opt.tur)) throw new Error('--tur faqat proxy, statik yoki aralash bo\'lishi mumkin.');
+  if (opt.www && !['asosiyga', 'wwwga', 'yoq'].includes(opt.www)) throw new Error('--www faqat asosiyga, wwwga yoki yoq bo\'lishi mumkin.');
   return opt;
 }
 
@@ -40,26 +51,36 @@ function yordam() {
   console.log(`
 ${q('nginxuz')} v${version} — Nginx sozlamasini siz uchun yozib beradi
 
-${q('Ishlatish:')}
-  ${sudo}nginxuz                  Yangi saytni sozlash (savol-javob orqali)
-  ${sudo}nginxuz tekshir          Sozlamalarni tekshirish. Qo'lda tahrirda xato
-                              qilingan bo'lsa, faylni qaytadan to'liq yozadi
-  nginxuz royxat              Sozlangan saytlar va fayl yo'llari
-  ${sudo}nginxuz ochir <domen>    Sayt sozlamasini o'chirish
-  ${sudo}nginxuz ssl <domen>      Bepul HTTPS o'rnatish (faqat Linux)
-  ${sudo}nginxuz yangila          Nginx'ni eng so'nggi versiyaga yangilash (faqat Linux)
-  nginxuz yordam              Shu yordam
+${q('Buyruqlar:')}
+  nginxuz                    Yangi saytni sozlash (savol-javob orqali)
+  nginxuz holat <domen>      Sayt nega ochilmayotganini tekshirish
+  nginxuz ozgartir <domen>   Port, papka, fayl hajmi yoki www'ni o'zgartirish
+  nginxuz tekshir            Sozlamalarni tekshirish; qo'lda tahrirda xato
+                             qilingan bo'lsa, faylni qaytadan to'liq yozadi
+  nginxuz royxat             Sozlangan saytlar va fayl yo'llari
+  nginxuz ochir <domen>      Sayt sozlamasini o'chirish
+  nginxuz ssl <domen>        Bepul HTTPS o'rnatish (faqat Linux)
+  nginxuz yangila            Nginx'ni eng so'nggi versiyaga yangilash (faqat Linux)
+  nginxuz yordam             Shu yordam
 
 ${q('Savolsiz ishlatish (skriptlar uchun):')}
-  ${sudo}nginxuz --port 3000 --domain example.uz --upload 50 --yes
+  nginxuz --port 3000 --domain example.uz --upload 50 --yes
+  nginxuz --papka /var/www/sayt/dist --domain example.uz --yes
+  nginxuz --papka /var/www/sayt/dist --port 3000 --api /api --domain example.uz --yes
+  nginxuz ozgartir example.uz --port 4000 --yes
 
-  --port, -p <son>        Loyiha ishlayotgan port
   --domain, -d <domen>    Domen nomi
+  --port, -p <son>        Ilova (backend) ishlayotgan port
+  --papka <yo'l>          Tayyor sayt fayllari turgan papka
+  --api <manzillar>       Backend'ga boradigan manzillar (standart: /api)
+  --kes                   Backend'ga uzatishda /api prefiksini olib tashlash
+  --no-spa                Oddiy HTML sayt (topilmagan sahifa uchun 404)
+  --www <rejim>           asosiyga | wwwga | yoq
   --upload, -u <MB>       Yuklanadigan faylning eng katta hajmi (standart: 10)
   --yes, -y               Hech narsa so'ramasdan bajarish
   --ssl / --no-ssl        HTTPS o'rnatish / o'rnatmaslik
   --yangila               Nginx eskirgan bo'lsa, savolsiz yangilash
-`);
+${WIN ? '' : "\nRoot huquqi kerak bo'lsa, nginxuz sudo parolini o'zi so'raydi.\n"}`);
   return 0;
 }
 
@@ -118,8 +139,7 @@ function royxat() {
   for (const s of saytlar) {
     console.log('');
     console.log(`${ui.rang.qalin(ui.rang.kok(s.domain))}${s.aliases && s.aliases.length ? ui.rang.xira(`  (+ ${s.aliases.join(', ')})`) : ''}`);
-    ui.malumot(`Loyiha porti:  ${s.port}`);
-    ui.malumot(`Fayl hajmi:    ${s.uploadMb} MB gacha`);
+    for (const q of tavsif(s).slice(1)) ui.malumot(q);
     ui.malumot(`HTTPS:         ${s.ssl ? 'bor' : "yo'q"}`);
     ui.malumot(`Sozlama fayli: ${s.fayl}`);
   }
@@ -175,6 +195,20 @@ function ssl(opt) {
   return sslBajar(x.sayt, x.info) ? 0 : 1;
 }
 
+async function ozgartirBuyruq(opt) {
+  if (!rootTekshir()) return 1;
+  const x = saytTop(opt._[1], 'ozgartir');
+  if (!x) return 1;
+  return ozgartir(x.sayt, x.info, opt);
+}
+
+async function holatBuyruq(opt) {
+  if (!rootTekshir()) return 1;
+  const x = saytTop(opt._[1], 'holat');
+  if (!x) return 1;
+  return (await tashxis(x.sayt, x.info)) ? 1 : 0;
+}
+
 async function yangila(opt) {
   if (WIN) {
     ui.xato("Nginx'ni avtomatik yangilash hozircha faqat Linux serverlarda ishlaydi.");
@@ -192,7 +226,7 @@ async function yangila(opt) {
 
 async function buyruq(opt) {
   const b = (opt._[0] || '').toLowerCase().replace(/['`‘’]/g, '');
-  if (['', 'yangi', 'tekshir', 'royxat', 'ochir', 'ssl', 'yangila'].includes(b)) await yangilanish.tekshir(opt);
+  if (['', 'yangi', 'tekshir', 'royxat', 'ochir', 'ssl', 'yangila', 'ozgartir', 'holat'].includes(b)) await yangilanish.tekshir(opt);
   switch (b) {
     case '':
     case 'yangi':
@@ -209,6 +243,10 @@ async function buyruq(opt) {
       return ssl(opt);
     case 'yangila':
       return yangila(opt);
+    case 'ozgartir':
+      return ozgartirBuyruq(opt);
+    case 'holat':
+      return holatBuyruq(opt);
     case 'yordam':
       return yordam();
     case 'versiya':

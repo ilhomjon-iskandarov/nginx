@@ -6,6 +6,7 @@ const dns = require('dns');
 const http = require('http');
 const https = require('https');
 const url = require('url');
+const path = require('path');
 
 function portTogri(qiymat) {
   const n = Number(String(qiymat).trim());
@@ -119,6 +120,66 @@ async function tashqiIp() {
   return lokalIplar().find((ip) => !xususiyIp(ip)) || null;
 }
 
+const CLOUDFLARE_V4 = [
+  '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
+  '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17',
+  '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+];
+const CLOUDFLARE_V6 = [
+  '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32',
+  '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+];
+
+const ipSon = (ip) => ip.split('.').reduce((a, b) => a * 256 + Number(b), 0);
+
+function cloudflaremi(ip) {
+  if (!net.isIPv4(ip)) return false;
+  const n = ipSon(ip);
+  return CLOUDFLARE_V4.some((c) => {
+    const [asos, bit] = c.split('/');
+    const b = ipSon(asos);
+    return n >= b && n < b + 2 ** (32 - Number(bit));
+  });
+}
+
+function yolTozala(qiymat) {
+  let p = String(qiymat).trim();
+  if (!p) return null;
+  if (!p.startsWith('/')) p = `/${p}`;
+  p = p.replace(/\/+$/, '');
+  return /^(\/[A-Za-z0-9._-]+)+$/.test(p) ? p : null;
+}
+
+function yollarAjrat(qiymat) {
+  const qismlar = String(qiymat).split(/[\s,]+/).filter(Boolean);
+  if (!qismlar.length) return null;
+  const yollar = qismlar.map(yolTozala);
+  if (yollar.includes(null)) return null;
+  return [...new Set(yollar)];
+}
+
+function papkaTozala(qiymat) {
+  let p = String(qiymat).trim().replace(/^["']|["']$/g, '');
+  if (!p || !path.isAbsolute(p)) return null;
+  if (/["'`;{}$#\n\r]/.test(p)) return null;
+  p = path.resolve(p).replace(/\\/g, '/');
+  return p.length > 1 ? p.replace(/\/+$/, '') : p;
+}
+
+function sorov(opts, ms = 5000) {
+  return new Promise((hal) => {
+    const req = http.get({ timeout: ms, ...opts }, (res) => {
+      res.resume();
+      hal({ kod: res.statusCode, manzil: res.headers.location || null });
+    });
+    req.on('timeout', () => req.destroy(new Error('javob kelmadi')));
+    req.on('error', (e) => hal({ kod: null, xato: e.code || e.message }));
+  });
+}
+
+const nginxSorov = (domain) => sorov({ host: '127.0.0.1', port: 80, path: '/', headers: { Host: domain } });
+const tashqiSorov = (domain) => sorov({ host: domain, port: 80, path: '/', family: 4 });
+
 module.exports = {
   portTogri,
   portTekshir,
@@ -128,4 +189,12 @@ module.exports = {
   dnsA,
   lokalIplar,
   tashqiIp,
+  CLOUDFLARE_V4,
+  CLOUDFLARE_V6,
+  cloudflaremi,
+  yolTozala,
+  yollarAjrat,
+  papkaTozala,
+  nginxSorov,
+  tashqiSorov,
 };

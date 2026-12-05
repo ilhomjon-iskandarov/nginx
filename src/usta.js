@@ -1,15 +1,15 @@
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
 const ui = require('./ui');
 const { spawnSync } = require('child_process');
-const { WIN, rootmi, yoz, top } = require('./tizim');
+const { WIN, rootmi, yoz, top, ishga, zaxira } = require('./tizim');
 const ornat = require('./ornat');
 const holat = require('./holat');
 const t = require('./tekshiruv');
-const { ADAPTER, saytYoz, tekshirVaTuzat, sslOrnat, sertBor } = require('./saytlar');
+const { ADAPTER, saytYoz, tekshirVaTuzat, sslOrnat, sertBor, ozgarganmi, oqiyOladimi, nginxFoydalanuvchi } = require('./saytlar');
 
-const JAMI = 4;
 const sudo = WIN ? '' : 'sudo ';
 
 class Toxta extends Error {
@@ -130,10 +130,10 @@ async function nginxTayyorla(opt) {
   return info;
 }
 
-async function portSora(opt) {
+async function portSora(opt, savol = 'Loyihangiz qaysi portda ishlayapti? (masalan: 3000)') {
   let kiritilgan = opt.port;
   for (;;) {
-    if (kiritilgan === undefined) kiritilgan = await ui.sora('Loyihangiz qaysi portda ishlayapti? (masalan: 3000)');
+    if (kiritilgan === undefined) kiritilgan = await ui.sora(savol);
     const port = t.portTogri(kiritilgan);
     kiritilgan = undefined;
 
@@ -198,8 +198,6 @@ function dnsYoriqnoma(domain, ip, a) {
   ui.malumot(`    TTL:              ${ui.rang.qalin('Auto')} ${ui.rang.xira('(yoki 300)')}`);
   ui.bosh();
   ui.malumot(ui.rang.xira("DNS o'zgarishi kuchga kirishi 5 daqiqadan bir necha soatgacha cho'zilishi mumkin."));
-  ui.malumot(ui.rang.xira("Cloudflare'da «Proxied» (to'q sariq bulutcha) yoqilgan bo'lsa IP boshqacha ko'rinadi —"));
-  ui.malumot(ui.rang.xira('bu holda xavotir olmang, «Baribir davom et»ni tanlang.'));
 }
 
 async function domainSora(opt) {
@@ -217,6 +215,7 @@ async function domainSora(opt) {
     }
     const mavjud = holat.oqi().saytlar[domain] || null;
     if (mavjud && !opt.yes) {
+      if (ozgarganmi(mavjud)) ui.ogoh(`${domain} sozlamasini qo'lda o'zgartirgansiz — qayta yozilsa o'sha o'zgarishlar yo'qoladi (nusxasi saqlab qo'yiladi).`);
       const qayta = await ui.haYoq(`${domain} avval sozlangan. Sozlamasi qaytadan yozilsinmi?`, true);
       if (!qayta) continue;
     }
@@ -225,6 +224,17 @@ async function domainSora(opt) {
       ui.jarayon(`${domain} uchun DNS tekshirilmoqda...`);
       const [ip, a] = await Promise.all([ipKutish, t.dnsA(domain)]);
       const meniki = new Set([ip, ...t.lokalIplar()].filter(Boolean));
+
+      if (a.length && a.every(t.cloudflaremi)) {
+        ui.ok(`${domain} Cloudflare orqali ulangan`);
+        ui.malumot(ui.rang.xira(`Cloudflare'dagi A yozuvi shu serverga (${ip || 'server IP manzili'}) qaraganiga ishonch hosil qiling.`));
+        const aliases = [];
+        if (!domain.startsWith('www.')) {
+          const w = await t.dnsA(`www.${domain}`);
+          if (w.length && w.every(t.cloudflaremi)) aliases.push(`www.${domain}`);
+        }
+        return { domain, aliases, dnsOk: true, cloudflare: true, mavjud };
+      }
 
       if (a.some((x) => meniki.has(x))) {
         ui.ok(`${domain} shu serverga yo'naltirilgan (${a.join(', ')})`);
@@ -236,14 +246,14 @@ async function domainSora(opt) {
             ui.ok(`www.${domain} ham shu serverga qaragan — u ham qo'shiladi`);
           }
         }
-        return { domain, aliases, dnsOk: true, mavjud };
+        return { domain, aliases, dnsOk: true, cloudflare: false, mavjud };
       }
 
       dnsYoriqnoma(domain, ip, a);
       ui.bosh();
       if (opt.yes) {
         ui.ogoh("Baribir davom etilmoqda — DNS sozlanmaguncha sayt domen orqali ochilmaydi.");
-        return { domain, aliases: [], dnsOk: false, mavjud };
+        return { domain, aliases: [], dnsOk: false, cloudflare: false, mavjud };
       }
       const j = await ui.tanla('Nima qilamiz?', [
         { nom: "DNS'ni sozladim — qayta tekshir", qiymat: 'qayta' },
@@ -252,7 +262,7 @@ async function domainSora(opt) {
         { nom: 'Chiqish', qiymat: 'chiq' },
       ]);
       if (j === 'qayta') continue;
-      if (j === 'davom') return { domain, aliases: [], dnsOk: false, mavjud };
+      if (j === 'davom') return { domain, aliases: [], dnsOk: false, cloudflare: false, mavjud };
       if (j === 'chiq') throw new Toxta(0);
       break;
     }
@@ -267,13 +277,193 @@ async function uploadSora(opt) {
     }
     const mb = Number(String(kiritilgan).trim().replace(/\s*(mb|m)$/i, ''));
     kiritilgan = undefined;
-
-    let xato = null;
-    if (!Number.isInteger(mb) || mb < 1 || mb > 102400) xato = "1 dan 102400 gacha butun son kiriting (megabaytda). Masalan: 50";
-    if (!xato) return mb;
-    ui.xato(xato);
+    if (Number.isInteger(mb) && mb >= 1 && mb <= 102400) return mb;
+    ui.xato('1 dan 102400 gacha butun son kiriting (megabaytda). Masalan: 50');
     if (opt.yes) throw new Toxta(1);
   }
+}
+
+async function turSora(opt) {
+  if (opt.tur) return opt.tur;
+  if (opt.yes) {
+    if (opt.papka !== undefined) return opt.port !== undefined ? 'aralash' : 'statik';
+    return 'proxy';
+  }
+  return ui.tanla('Loyihangiz qanday?', [
+    { nom: `Portda ishlaydigan ilova ${ui.rang.xira('(Node.js, Django, Laravel, Go, Next.js ...)')}`, qiymat: 'proxy' },
+    { nom: `Tayyor fayllardan iborat sayt ${ui.rang.xira('(React/Vue build papkasi yoki oddiy HTML)')}`, qiymat: 'statik' },
+    { nom: `Ikkalasi bitta domenda ${ui.rang.xira('(frontend fayllari + /api backend)')}`, qiymat: 'aralash' },
+  ]);
+}
+
+async function papkaSora(opt) {
+  let kiritilgan = opt.papka;
+  const misol = WIN ? 'C:\\sayt\\dist' : '/var/www/sayt/dist';
+  for (;;) {
+    if (kiritilgan === undefined) kiritilgan = await ui.sora(`Sayt fayllari qaysi papkada? (masalan: ${misol})`);
+    let papka = t.papkaTozala(kiritilgan);
+    kiritilgan = undefined;
+
+    let xato = null;
+    if (!papka) xato = `Papkaning to'liq yo'lini yozing. Masalan: ${misol}`;
+    else if (!fs.existsSync(papka) || !fs.statSync(papka).isDirectory()) xato = `${papka} degan papka topilmadi.`;
+    if (xato) {
+      ui.xato(xato);
+      if (opt.yes) throw new Toxta(1);
+      continue;
+    }
+
+    if (!fs.existsSync(path.join(papka, 'index.html'))) {
+      const ichki = ['dist', 'build', 'out', 'public'].find((d) => fs.existsSync(path.join(papka, d, 'index.html')));
+      if (ichki && (opt.yes || (await ui.haYoq(`Bu papkada index.html yo'q, lekin ${ichki}/ ichida bor. Shuni ishlataymi?`, true)))) {
+        papka = `${papka}/${ichki}`;
+      } else {
+        ui.ogoh(`${papka} ichida index.html yo'q.`);
+        ui.malumot("React/Vue loyihada avval «npm run build» qiling, keyin dist yoki build papkasini ko'rsating.");
+        if (opt.yes) ui.ogoh("Baribir davom etilmoqda — index.html paydo bo'lmaguncha sayt ochilmaydi.");
+        else if (!(await ui.haYoq('Baribir shu papka bilan davom etaymi?', false))) continue;
+      }
+    }
+    ui.ok(`Sayt fayllari: ${papka}`);
+
+    let spa = opt.spa;
+    if (spa === undefined) {
+      spa = opt.yes ? true : await ui.haYoq("Bu React, Vue kabi bir sahifali (SPA) saytmi? Oddiy HTML sayt bo'lsa «yo'q» deng", true);
+    }
+    return { papka, spa };
+  }
+}
+
+async function apiSora(opt) {
+  let kiritilgan = opt.api;
+  let apiYollar;
+  for (;;) {
+    if (kiritilgan === undefined) {
+      kiritilgan = opt.yes ? '/api' : await ui.sora("Qaysi manzillar backend'ga borsin? (bir nechta bo'lsa vergul bilan: /api, /socket.io)", '/api');
+    }
+    apiYollar = t.yollarAjrat(kiritilgan);
+    kiritilgan = undefined;
+    if (apiYollar) break;
+    ui.xato("Manzillarni shunday yozing: /api   yoki   /api, /socket.io   (faqat harf, raqam, - va _)");
+    if (opt.yes) throw new Toxta(1);
+  }
+
+  let apiKes = Boolean(opt.kes);
+  if (apiYollar.length === 1 && opt.kes === undefined && !opt.yes) {
+    const yol = apiYollar[0];
+    const boshlanadi = await ui.haYoq(`Backend kodingizda manzillar ${yol} bilan boshlanadimi? (masalan: ${yol}/users)`, true);
+    apiKes = !boshlanadi;
+    if (apiKes) ui.malumot(ui.rang.xira(`Tushunarli: ${yol}/users so'rovi backend'ga /users bo'lib boradi.`));
+  }
+  return { apiYollar, apiKes };
+}
+
+async function papkaRuxsat(papka, info, domain, opt) {
+  const index = path.join(papka, 'index.html');
+  if (WIN || !fs.existsSync(index) || oqiyOladimi(info, index) !== false) return papka;
+
+  const nishon = `/var/www/${domain}`;
+  ui.ogoh(`Nginx (${nginxFoydalanuvchi(info)} foydalanuvchisi) bu papkani o'qiy olmaydi: ${papka}`);
+  ui.malumot("Shu holicha qolsa, sayt «403 Forbidden» ko'rsatadi. /root yoki /home ichidagi papkalarda shunday bo'ladi.");
+  if (path.resolve(nishon) === path.resolve(papka)) return papka;
+  if (opt.yes) {
+    ui.malumot(`Tuzatish: fayllarni ${nishon} papkasiga ko'chiring.`);
+    return papka;
+  }
+  const j = await ui.tanla('Nima qilamiz?', [
+    { nom: `Fayllarni ${nishon} papkasiga nusxala ${ui.rang.xira('(tavsiya etiladi)')}`, qiymat: 'nusxa' },
+    { nom: "Shu papkada qolsin, ruxsatni o'zim to'g'rilayman", qiymat: 'qol' },
+  ]);
+  if (j === 'qol') return papka;
+
+  fs.mkdirSync(nishon, { recursive: true });
+  const r = ishga('cp', ['-a', `${papka}/.`, nishon]);
+  if (!r.ok) {
+    ui.xato("Nusxalab bo'lmadi:");
+    ui.blok(r.chiqish);
+    return papka;
+  }
+  ishga('chmod', ['-R', 'a+rX', nishon]);
+  ui.ok(`Fayllar nusxalandi: ${nishon}`);
+  ui.malumot(ui.rang.xira('Eslab qoling: yangi build chiqarganingizda fayllarni shu papkaga qayta nusxalang.'));
+  return nishon;
+}
+
+async function wwwSora(opt, domain, aliases) {
+  const www = `www.${domain}`;
+  if (!aliases.includes(www)) return 'yoq';
+  if (opt.www) return opt.www;
+  if (opt.yes) return 'yoq';
+  return ui.tanla(`${www} bilan nima qilamiz?`, [
+    { nom: `${www} ochilganda ${domain} ga o'tsin ${ui.rang.xira('(tavsiya etiladi)')}`, qiymat: 'asosiyga' },
+    { nom: `${domain} ochilganda ${www} ga o'tsin`, qiymat: 'wwwga' },
+    { nom: 'Ikkalasi ham alohida ochilaversin', qiymat: 'yoq' },
+  ]);
+}
+
+function tavsif(sayt) {
+  const tur = sayt.tur || 'proxy';
+  const q = [`Domen:         ${[sayt.domain, ...(sayt.aliases || [])].join(', ')}`];
+  if (tur === 'proxy') q.push(`Loyiha:        ${sayt.port}-portdagi ilova`);
+  if (tur === 'statik') q.push(`Loyiha:        tayyor fayllar${sayt.spa === false ? '' : ' (SPA)'}`, `Papka:         ${sayt.papka}`);
+  if (tur === 'aralash') {
+    q.push(`Frontend:      ${sayt.papka}${sayt.spa === false ? '' : ' (SPA)'}`);
+    q.push(`Backend:       ${sayt.port}-port  ←  ${(sayt.apiYollar || []).join(', ')}${sayt.apiKes ? ' (prefiks kesiladi)' : ''}`);
+  }
+  const www = `www.${sayt.domain}`;
+  if ((sayt.aliases || []).includes(www) && sayt.www && sayt.www !== 'yoq') {
+    q.push(`Yo'naltirish:  ${sayt.www === 'wwwga' ? `${sayt.domain} → ${www}` : `${www} → ${sayt.domain}`}`);
+  }
+  if (tur !== 'statik') q.push(`Fayl hajmi:    ${sayt.uploadMb} MB gacha`);
+  if (sayt.cloudflare) q.push('Cloudflare:    ha');
+  return q;
+}
+
+function qollash(sayt, info, mavjud) {
+  const ad = ADAPTER[info.nom];
+  for (const ish of ad.tayyorla(info)) ui.malumot(ui.rang.xira(ish));
+
+  const eskiMatn = fs.existsSync(sayt.fayl) ? fs.readFileSync(sayt.fayl, 'utf8') : null;
+  if (mavjud && eskiMatn !== null && ozgarganmi(mavjud)) {
+    const nusxa = zaxira(sayt.fayl);
+    if (nusxa) ui.malumot(ui.rang.xira(`Qo'lda o'zgartirilgan avvalgi fayl saqlab qo'yildi: ${nusxa}`));
+  }
+  saytYoz(sayt, info);
+
+  let sinov = ad.sinov(info);
+  if (!sinov.ok && /server_names_hash_bucket_size/.test(sinov.chiqish)) {
+    const asl = fs.readFileSync(info.asosiy, 'utf8');
+    if (ad.hashKengaytir(info)) {
+      const qayta = ad.sinov(info);
+      if (qayta.ok) {
+        sinov = qayta;
+        ui.malumot(ui.rang.xira(`Domen nomi uzun bo'lgani uchun ${info.asosiy} fayliga server_names_hash_bucket_size 128 qo'shildi`));
+      } else {
+        fs.writeFileSync(info.asosiy, asl, 'utf8');
+      }
+    }
+  }
+  if (!sinov.ok) {
+    if (eskiMatn !== null && mavjud) {
+      yoz(sayt.fayl, eskiMatn);
+      holat.saytSaqla(mavjud);
+    } else {
+      ad.ochir(info, sayt);
+      holat.saytOchir(sayt.domain);
+    }
+    ui.xato(`Yangi sozlama ${info.korinish} sinovidan o'tmadi, shuning uchun bekor qilindi:`);
+    ui.blok(sinov.chiqish);
+    return false;
+  }
+  ui.ok("Sozlama yozildi va sinovdan o'tdi");
+
+  const yuk = ad.qaytaYukla(info);
+  if (yuk.ok) ui.ok(yuk.xabar);
+  else {
+    ui.ogoh(`${info.korinish}'ni qayta yuklab bo'lmadi:`);
+    ui.blok(yuk.xabar);
+  }
+  return true;
 }
 
 function sslBajar(sayt, info) {
@@ -298,6 +488,7 @@ function sslBajar(sayt, info) {
   } else if (r.sabab === 'certbot-xato') {
     ui.xato("Sertifikat olib bo'lmadi — yuqoridagi certbot xabarini o'qing.");
     ui.malumot("Ko'p uchraydigan sabab: DNS hali kuchga kirmagan yoki 80-port tashqaridan yopiq.");
+    if (sayt.cloudflare) ui.malumot("Cloudflare ishlatyapsiz: u yerda SSL rejimini vaqtincha «Flexible» qiling yoki bulutchani kulrang (DNS only) qilib, qayta urining.");
     ui.malumot(`Qayta urinish:  ${ui.rang.qalin(`sudo nginxuz ssl ${sayt.domain}`)}`);
   } else {
     ui.xato("HTTPS sozlamasi sinovdan o'tmadi, sayt avvalgi (HTTP) holatida qoldirildi:");
@@ -307,12 +498,19 @@ function sslBajar(sayt, info) {
 }
 
 async function bajar(opt) {
-  if (opt.yes && (opt.port === undefined || opt.domain === undefined)) {
-    ui.xato('--yes bilan birga --port va --domain ham berilishi kerak.');
-    return 1;
+  if (opt.yes) {
+    const tur = await turSora(opt);
+    const yetishmaydi = [];
+    if (opt.domain === undefined) yetishmaydi.push('--domain');
+    if (tur !== 'statik' && opt.port === undefined) yetishmaydi.push('--port');
+    if (tur !== 'proxy' && opt.papka === undefined) yetishmaydi.push('--papka');
+    if (yetishmaydi.length) {
+      ui.xato(`--yes bilan birga ${yetishmaydi.join(', ')} ham berilishi kerak.`);
+      return 1;
+    }
   }
 
-  ui.qadam(1, JAMI, 'Nginx');
+  ui.qadam(1, 'Nginx');
   const info = await nginxTayyorla(opt);
   const ad = ADAPTER[info.nom];
 
@@ -325,21 +523,43 @@ async function bajar(opt) {
     return 1;
   }
 
-  ui.qadam(2, JAMI, 'Loyiha porti');
-  const { port, upstream } = await portSora(opt);
+  ui.qadam(2, 'Loyiha');
+  const tur = await turSora(opt);
+  const loyiha = { tur };
+  if (tur !== 'proxy') Object.assign(loyiha, await papkaSora(opt));
+  if (tur !== 'statik') {
+    const savol = tur === 'aralash' ? 'Backend qaysi portda ishlayapti? (masalan: 3000)' : undefined;
+    Object.assign(loyiha, await portSora(opt, savol));
+  }
+  if (tur === 'aralash') Object.assign(loyiha, await apiSora(opt));
 
-  ui.qadam(3, JAMI, 'Domen');
-  const { domain, aliases, dnsOk, mavjud } = await domainSora(opt);
+  ui.qadam(3, 'Domen');
+  const { domain, aliases, dnsOk, cloudflare, mavjud } = await domainSora(opt);
+  const www = await wwwSora(opt, domain, aliases);
+  if (tur !== 'proxy') loyiha.papka = await papkaRuxsat(loyiha.papka, info, domain, opt);
 
-  ui.qadam(4, JAMI, 'Fayl yuklash hajmi');
-  const uploadMb = await uploadSora(opt);
+  if (tur !== 'statik') {
+    ui.qadam(4, 'Fayl yuklash hajmi');
+    loyiha.uploadMb = await uploadSora(opt);
+  }
 
   const y = ad.yollar(info, domain);
+  const sayt = {
+    domain,
+    aliases,
+    www,
+    cloudflare,
+    ...loyiha,
+    server: info.nom,
+    fayl: y.fayl,
+    havola: y.havola,
+    ssl: Boolean(mavjud && mavjud.ssl && sertBor(domain)),
+    yaratilgan: (mavjud && mavjud.yaratilgan) || new Date().toISOString(),
+  };
+
   ui.bosh();
   ui.malumot(ui.rang.qalin('Tekshirib oling:'));
-  ui.malumot(`    Domen:         ${[domain, ...aliases].join(', ')}`);
-  ui.malumot(`    Loyiha porti:  ${port}`);
-  ui.malumot(`    Fayl hajmi:    ${uploadMb} MB gacha`);
+  for (const q of tavsif(sayt)) ui.malumot(`    ${q}`);
   ui.malumot(`    Sozlama fayli: ${y.fayl}`);
   ui.bosh();
   if (!opt.yes && !(await ui.haYoq('Sozlama yozilsinmi?', true))) {
@@ -347,56 +567,7 @@ async function bajar(opt) {
     return 0;
   }
 
-  for (const ish of ad.tayyorla(info)) ui.malumot(ui.rang.xira(ish));
-
-  const eskiMatn = fs.existsSync(y.fayl) ? fs.readFileSync(y.fayl, 'utf8') : null;
-  const sayt = {
-    domain,
-    aliases,
-    port,
-    upstream,
-    uploadMb,
-    server: info.nom,
-    fayl: y.fayl,
-    havola: y.havola,
-    ssl: Boolean(mavjud && mavjud.ssl && sertBor(domain)),
-    yaratilgan: (mavjud && mavjud.yaratilgan) || new Date().toISOString(),
-  };
-  saytYoz(sayt, info);
-
-  let sinov = ad.sinov(info);
-  if (!sinov.ok && /server_names_hash_bucket_size/.test(sinov.chiqish)) {
-    const asl = fs.readFileSync(info.asosiy, 'utf8');
-    if (ad.hashKengaytir(info)) {
-      const qayta = ad.sinov(info);
-      if (qayta.ok) {
-        sinov = qayta;
-        ui.malumot(ui.rang.xira(`Domen nomi uzun bo'lgani uchun ${info.asosiy} fayliga server_names_hash_bucket_size 128 qo'shildi`));
-      } else {
-        fs.writeFileSync(info.asosiy, asl, 'utf8');
-      }
-    }
-  }
-  if (!sinov.ok) {
-    if (eskiMatn !== null && mavjud) {
-      yoz(y.fayl, eskiMatn);
-      holat.saytSaqla(mavjud);
-    } else {
-      ad.ochir(info, sayt);
-      holat.saytOchir(domain);
-    }
-    ui.xato(`Yangi sozlama ${info.korinish} sinovidan o'tmadi, shuning uchun bekor qilindi:`);
-    ui.blok(sinov.chiqish);
-    return 1;
-  }
-  ui.ok("Sozlama yozildi va sinovdan o'tdi");
-
-  const yuk = ad.qaytaYukla(info);
-  if (yuk.ok) ui.ok(yuk.xabar);
-  else {
-    ui.ogoh(`${info.korinish}'ni qayta yuklab bo'lmadi:`);
-    ui.blok(yuk.xabar);
-  }
+  if (!qollash(sayt, info, mavjud)) return 1;
 
   let https = sayt.ssl;
   if (!WIN && !https && !opt.noSsl) {
@@ -408,22 +579,21 @@ async function bajar(opt) {
     }
   }
 
+  const kanon = www === 'wwwga' && aliases.includes(`www.${domain}`) ? `www.${domain}` : domain;
   ui.bosh();
   ui.ok(ui.rang.qalin('Tayyor!'));
-  ui.malumot(`Saytingiz:      ${ui.rang.kok(`${https ? 'https' : 'http'}://${domain}`)}`);
+  ui.malumot(`Saytingiz:      ${ui.rang.kok(`${https ? 'https' : 'http'}://${kanon}`)}`);
   ui.malumot(`Sozlama fayli:  ${ui.rang.kok(sayt.fayl)}`);
   ui.bosh();
   ui.malumot("Bu faylni qo'lda tahrirlashingiz mumkin. Tahrirdan keyin:");
   ui.malumot(`    ${ui.rang.qalin(`${sudo}nginxuz tekshir`)}`);
   ui.malumot("Agar xato qilib qo'ygan bo'lsangiz, nginxuz faylni qaytadan to'liq yozib beradi.");
+  ui.bosh();
+  ui.malumot(`Port, papka yoki hajmni o'zgartirish:  ${ui.rang.qalin(`${sudo}nginxuz ozgartir ${domain}`)}`);
+  ui.malumot(`Sayt ochilmasa, sababini topish:       ${ui.rang.qalin(`${sudo}nginxuz holat ${domain}`)}`);
   if (!dnsOk) {
     ui.bosh();
     ui.ogoh("Esingizda bo'lsin: DNS sozlanmaguncha sayt domen orqali ochilmaydi.");
-  }
-  if (!WIN) {
-    ui.bosh();
-    ui.malumot(ui.rang.xira('Sayt ochilmasa, serverda 80 va 443 portlar ochiqligini tekshiring:'));
-    ui.malumot(ui.rang.xira('    sudo ufw allow 80,443/tcp'));
   }
   return 0;
 }
@@ -437,4 +607,18 @@ async function usta(opt) {
   }
 }
 
-module.exports = { usta, rootTekshir, tuzatishHisobot, sslBajar, yangilashTaklif };
+module.exports = {
+  Toxta,
+  usta,
+  rootTekshir,
+  tuzatishHisobot,
+  sslBajar,
+  yangilashTaklif,
+  portSora,
+  papkaSora,
+  apiSora,
+  uploadSora,
+  papkaRuxsat,
+  qollash,
+  tavsif,
+};

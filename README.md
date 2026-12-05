@@ -35,24 +35,29 @@ Keyin boshlanadi: Stack Overflow'dan nusxa olingan config, qayerdadir tushib qol
 
 ## Qanday ishlaydi
 
-To'rtta savol. Hammasi o'zbek tilida.
+Bir nechta savol. Hammasi o'zbek tilida.
 
 ```
 $ sudo nginxuz
 
-[1/4] Nginx
+[1] Nginx
 ✓ Nginx o'rnatilgan: /usr/sbin/nginx
 
-[2/4] Loyiha porti
+[2] Loyiha
+? Loyihangiz qanday?
+    1) Portda ishlaydigan ilova (Node.js, Django, Laravel, Go, Next.js ...)
+    2) Tayyor fayllardan iborat sayt (React/Vue build papkasi yoki oddiy HTML)
+    3) Ikkalasi bitta domenda (frontend fayllari + /api backend)
+? Raqamini kiriting [1]: 1
 ? Loyihangiz qaysi portda ishlayapti? (masalan: 3000): 3000
 ✓ 3000-portda loyiha ishlab turibdi (HTTP javob: 200)
 
-[3/4] Domen
+[3] Domen
 ? Domen nomini kiriting (masalan: example.uz): example.uz
 ✓ example.uz shu serverga yo'naltirilgan (203.0.113.10)
 ✓ www.example.uz ham shu serverga qaragan — u ham qo'shiladi
 
-[4/4] Fayl yuklash hajmi
+[4] Fayl yuklash hajmi
 ? Saytga yuklanadigan fayl eng ko'pi bilan necha MB bo'lsin? [10]: 50
 
 ✓ Sozlama yozildi va sinovdan o'tdi
@@ -65,6 +70,50 @@ $ sudo nginxuz
 
 Bo'ldi. Sayt ochiq.
 
+## Uch xil loyiha
+
+Ikkinchi qadamda loyihangiz qandayligini so'raydi:
+
+| Loyiha | Misol | nginxuz nima qiladi |
+|---|---|---|
+| Portda ishlaydigan ilova | Node.js, Django, Laravel, Go, Next.js | Hamma so'rovni portga uzatadi |
+| Tayyor fayllar | React/Vue `dist` papkasi, oddiy HTML | Fayllarni Nginx'ning o'zi beradi; React Router ishlashi uchun topilmagan manzilda `index.html` qaytadi |
+| Ikkalasi bitta domenda | frontend + `/api` backend | `/` — fayllar, `/api` (va xohlasangiz `/socket.io`, `/media`) — backend |
+
+Shu yerda eng ko'p qoqiladigan joylarni o'zi hal qiladi:
+
+- **403 Forbidden.** Build papkasi `/root` yoki `/home` ichida bo'lsa, Nginx uni o'qiy olmaydi. nginxuz buni yozishdan oldin tekshiradi va fayllarni `/var/www/<domen>` ga nusxalashni taklif qiladi.
+- **«Yangi versiyani chiqardim, lekin eski sayt ko'rinyapti».** `index.html` keshlanmaydi, nomida xesh bor build fayllari (`/assets/...`) esa 30 kun keshlanadi.
+- **`/api/users` backend'ga qanday yetib boradi?** So'raydi: backend'da manzillar `/api` bilan boshlanadimi yoki yo'q. Javobga qarab prefiksni qoldiradi yoki kesadi.
+- **`dist` qayerda?** Loyiha papkasini ko'rsatsangiz, `dist`, `build` yoki `out` ichidagi `index.html` ni o'zi topadi.
+
+## Sayt ochilmayaptimi?
+
+```
+$ sudo nginxuz holat example.uz
+
+✓ Nginx sozlamalarida xato yo'q
+✓ Nginx ishlab turibdi
+✓ Sozlama fayli joyida
+✗ 3000-portda hech narsa ishlamayapti
+    → Loyihangizni ishga tushiring (pm2 start ..., npm start ...). Sayt hozir «502 Bad Gateway» ko'rsatadi.
+✓ DNS shu serverga qaragan (203.0.113.10)
+✗ Firewall (ufw) 443-portni to'sib turibdi
+    → sudo ufw allow 443/tcp
+! SSL sertifikat 9 kundan keyin tugaydi
+    → sudo certbot renew
+
+✗ 2 ta muammo topildi — yuqoridagi → belgili maslahatlarga qarang.
+```
+
+Port, papka, DNS, firewall, sertifikat muddati — hammasini bitta buyruq tekshiradi va har bir muammoning yoniga nima qilish kerakligini yozadi.
+
+Port o'zgardimi, fayl hajmini oshirish kerakmi? Config'ni ochish shart emas:
+
+```bash
+sudo nginxuz ozgartir example.uz
+```
+
 ## Yozishdan oldin nimalarni tekshiradi
 
 | | Savol | Javob «yo'q» bo'lsa |
@@ -73,6 +122,7 @@ Bo'ldi. Sayt ochiq.
 | ⏫ | Nginx eskirmaganmi? | Eskirgan bo'lsa yangilashni taklif qiladi; mavjud saytlar va sozlamalar saqlanadi |
 | 🔌 | Portda rostdan loyiha ishlayaptimi? | «Avval loyihani ishga tushiring» deydi va kutib turadi |
 | 🌍 | Domen shu serverga qaraganmi? | Server IP'sini va DNS'ga aynan nima yozish kerakligini ko'rsatadi |
+| 📁 | Sayt papkasini Nginx o'qiy oladimi? | Fayllarni `/var/www` ga nusxalashni taklif qiladi |
 | 📦 | Qancha katta fayl yuklanadi? | 10 MB deb oladi |
 | 🧪 | Yozilgan config to'g'rimi? | Nginx'ning o'zida sinaydi; o'tmasa — hech narsani buzmasdan bekor qiladi |
 
@@ -142,6 +192,8 @@ nginxuz'ning o'zi ham eskirib qolmaydi: yangi versiyasi chiqsa, ishga tushganda 
 
 ```
 nginxuz                   yangi saytni sozlash
+nginxuz holat <domen>     sayt nega ochilmayotganini topish
+nginxuz ozgartir <domen>  port, papka, fayl hajmi yoki www'ni o'zgartirish
 nginxuz tekshir           sozlamalarni tekshirish, buzilganini tuzatish
 nginxuz royxat            sozlangan saytlar va config yo'llari
 nginxuz ochir <domen>     sayt sozlamasini o'chirish
@@ -154,11 +206,27 @@ Savol-javobsiz, bitta qatorda (CI va skriptlar uchun):
 
 ```bash
 sudo nginxuz --port 3000 --domain example.uz --upload 50 --yes
+sudo nginxuz --papka /var/www/sayt/dist --domain example.uz --yes
+sudo nginxuz --papka /var/www/sayt/dist --port 3000 --api /api --domain example.uz --yes
+sudo nginxuz ozgartir example.uz --port 4000 --yes
 ```
+
+## Sukut bo'yicha nimalar yoqilgan
+
+So'ramaydi, shunchaki qiladi:
+
+- **gzip** — matn, CSS, JS va JSON siqib yuboriladi;
+- **kesh** — statik fayllar uchun;
+- **so'rovlar chegarasi** — bitta IP manzildan backend'ga soniyasiga 30 tadan ko'p so'rov kelsa, ortiqchasi `429` oladi (bir zumlik 60 talik to'lqinga ruxsat bor). Fayllarga chegara qo'yilmaydi;
+- **xavfsizlik** — `X-Content-Type-Options: nosniff`, `Referrer-Policy`, Nginx versiyasi yashiriladi;
+- **Cloudflare** — domen Cloudflare ortida bo'lsa, o'zi sezadi va mijozning haqiqiy IP manzilini tiklaydi. Aks holda chegara hamma foydalanuvchini bitta IP deb sanab qo'ygan bo'lardi;
+- **www** — `www.example.uz` ham shu serverga qaragan bo'lsa, qaysi biri asosiy bo'lishini so'raydi va ikkinchisini 301 bilan yo'naltiradi.
+
+Ataylab qo'shilmaganlari ham bor. `X-Frame-Options` yo'q — u Telegram Mini App'larni sindiradi. `HSTS` yo'q — sertifikat bilan muammo chiqsa, sayt brauzerlarda oylab ochilmay qolishi mumkin. Kerak bo'lsa, config'ga o'zingiz bir qator qilib qo'shasiz.
 
 ## Ichida nima yoziladi
 
-Config'da sehr yo'q — har bir qatori o'zbekcha izohlangan, o'qib o'rgansa bo'ladi:
+Config'da sehr yo'q — har bir qatori o'zbekcha izohlangan, o'qib o'rgansa bo'ladi. Qisqartirilgan ko'rinishi:
 
 ```nginx
 server {
@@ -201,12 +269,13 @@ Windows'da Nginx'ni [nginx.org](https://nginx.org/en/download.html) dan yuklab `
 
 <br>
 
-**Sinalgan** (toza Debian 12 va Ubuntu 26.04 konteynerlarida, Windows'da haqiqiy `nginx.exe` bilan): o'rnatish, eski Nginx'ni 1.30 ga yangilash (mavjud saytlar saqlangan holda), proxy, WebSocket, fayl hajmi chegarasi (limitdan katta fayl → 413), buzilgan config'ni qayta yozish, o'chirilgan faylni tiklash, sudo orqali ishga tushish, certbot'ni o'rnatish.
+**Sinalgan** (toza Debian 12 va Ubuntu 26.04 konteynerlarida, Windows'da haqiqiy `nginx.exe` bilan): o'rnatish, eski Nginx'ni 1.30 ga yangilash (mavjud saytlar saqlangan holda), proxy, WebSocket, fayl hajmi chegarasi (limitdan katta fayl → 413), statik va SPA saytlar, frontend + `/api` bitta domenda, www yo'naltirish, so'rovlar chegarasi (429), `holat` va `ozgartir` buyruqlari, buzilgan config'ni qayta yozish, o'chirilgan faylni tiklash, sudo orqali ishga tushish, certbot'ni o'rnatish.
 
 **Hali haqiqiy sharoitda sinalmagan:**
 
 - Nginx'ni systemd ostida ishlab turgan jonli serverda yangilash (konteynerlarda systemd yo'q). Muhim serverda avval zaxira oling;
-- `nginxuz ssl` — sertifikat olingandan keyingi qadamlar;
+- `nginxuz ssl` — sertifikat olingandan keyingi qadamlar (HTTPS config'ining o'zi soxta sertifikat bilan sinalgan);
+- Cloudflare ortidagi haqiqiy domen va `holat` buyrug'ining firewall tekshiruvi (ufw, firewalld);
 - `dnf`, `yum`, `pacman`, `zypper`, `apk` orqali o'rnatish. Eng so'nggi versiya rasmiy nginx.org omboridan faqat Debian va Ubuntu'da olinadi, boshqa tizimlarda tizim omboridagi versiya o'rnatiladi.
 
 Qo'shimcha Nginx modullari (`modules-enabled`) bor serverlarda nginxuz ataylab ehtiyot bo'ladi: faqat tizim omboridagi versiyagacha yangilaydi.
@@ -221,7 +290,9 @@ Shulardan birini sinab ko'rsangiz — natijasini issue qilib yozing, katta yorda
 <br>
 
 - Internetga uchta joyga so'rov ketadi: serverning tashqi IP manzili uchun `api.ipify.org`, Nginx'ning so'nggi versiyasi uchun `nginx.org`, nginxuz'ning so'nggi versiyasi uchun `registry.npmjs.org`. Hech qanday ma'lumotingiz yuborilmaydi.
-- Cloudflare'da «Proxied» (to'q sariq bulutcha) yoqilgan bo'lsa, DNS tekshiruvi «boshqa manzilga qaragan» deydi. Bu normal — «Baribir davom et»ni tanlang.
+- Cloudflare'da «Proxied» (to'q sariq bulutcha) yoqilgan bo'lsa, nginxuz buni taniydi. Lekin A yozuvi rostdan shu serverga qaraganini tekshira olmaydi — buni Cloudflare panelida o'zingiz ko'rib qo'ying.
+- Statik saytda fayllar `/var/www/<domen>` ga nusxalangan bo'lsa, har yangi build'dan keyin ularni o'sha papkaga qayta nusxalash kerak.
+- So'rovlar chegarasi (soniyasiga 30 ta) sizga kam bo'lsa, config'dagi `rate=30r/s` va `burst=60` ni o'zgartirib, `nginxuz tekshir` qiling.
 - nginxuz o'z ma'lumotlarini `/etc/nginxuz/` da (Windows: `%ProgramData%\nginxuz\`) saqlaydi. Config'ni qayta yozib bera olishining siri shu.
 - Hozircha faqat Nginx. Apache — keyingi rejalarda.
 

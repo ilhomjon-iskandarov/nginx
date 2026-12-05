@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const { spawnSync } = require('child_process');
-const { WIN, top, yoz, hash, faylHash, zaxira, yolNorm } = require('./tizim');
+const { WIN, top, ishga, yoz, hash, faylHash, zaxira, yolNorm } = require('./tizim');
 const holat = require('./holat');
 const ornat = require('./ornat');
 const { nginxConf } = require('./shablon');
@@ -140,4 +140,43 @@ function sslOrnat(sayt, info) {
   return { ok: true };
 }
 
-module.exports = { ADAPTER, ACME_PAPKA, matnYasa, saytYoz, tekshirVaTuzat, ozgarganmi, saytOchir, sslOrnat, sertBor };
+function nginxFoydalanuvchi(info) {
+  try {
+    const m = fs.readFileSync(info.asosiy, 'utf8').replace(/^\s*#.*$/gm, '').match(/^\s*user\s+([^\s;]+)/m);
+    if (m) return m[1];
+  } catch {}
+  const v = ishga(info.bin, ['-V']).chiqish.match(/--user=(\S+)/);
+  return v ? v[1] : 'nobody';
+}
+
+function oqiyOladimi(info, fayl) {
+  if (WIN) return null;
+  const runuser = top('runuser');
+  if (!runuser) return null;
+  return ishga(runuser, ['-u', nginxFoydalanuvchi(info), '--', 'test', '-r', fayl]).ok;
+}
+
+function sertMuddat(domain) {
+  try {
+    const { X509Certificate } = require('crypto');
+    const tugash = new Date(new X509Certificate(fs.readFileSync(sertYollar(domain).cert)).validTo);
+    return Math.floor((tugash - Date.now()) / 86400000);
+  } catch {
+    return null;
+  }
+}
+
+module.exports = {
+  ADAPTER,
+  ACME_PAPKA,
+  matnYasa,
+  saytYoz,
+  tekshirVaTuzat,
+  ozgarganmi,
+  saytOchir,
+  sslOrnat,
+  sertBor,
+  sertMuddat,
+  nginxFoydalanuvchi,
+  oqiyOladimi,
+};

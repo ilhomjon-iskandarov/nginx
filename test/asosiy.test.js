@@ -66,3 +66,68 @@ test('bayroqlar', () => {
   assert.throws(() => ajrat(['--port']));
   assert.throws(() => ajrat(['--nomalum']));
 });
+
+test('statik sayt', () => {
+  const m = nginxConf({ domain: 'a.uz', aliases: [], tur: 'statik', papka: '/var/www/a', spa: true }, { ipv6: false, acmeDir: null, ssl: null });
+  assert.match(m, /root "\/var\/www\/a";/);
+  assert.match(m, /try_files \$uri \$uri\/ \/index\.html;/);
+  assert.doesNotMatch(m, /proxy_pass|limit_req|client_max_body_size|X-Frame-Options|Strict-Transport/);
+  assert.match(m, /gzip on;/);
+  assert.match(m, /X-Content-Type-Options "nosniff" always/);
+  const oddiy = nginxConf({ domain: 'a.uz', aliases: [], tur: 'statik', papka: '/var/www/a', spa: false }, { ipv6: false, acmeDir: null, ssl: null });
+  assert.match(oddiy, /try_files \$uri \$uri\/ =404;/);
+});
+
+test('frontend + backend bitta domenda', () => {
+  const sayt = { domain: 'a.uz', aliases: [], tur: 'aralash', papka: '/var/www/a', port: 3000, upstream: '127.0.0.1', uploadMb: 20, apiYollar: ['/api', '/socket.io'] };
+  const m = nginxConf(sayt, { ipv6: false, acmeDir: null, ssl: null });
+  assert.match(m, /location \^~ \/api\/ \{/);
+  assert.match(m, /location \^~ \/socket\.io\/ \{/);
+  assert.match(m, /proxy_pass http:\/\/127\.0\.0\.1:3000;/);
+  assert.match(m, /limit_req_zone \$binary_remote_addr zone=nginxuz_a_uz:10m/);
+  assert.equal(m.split('add_header').length - 1, 2);
+  const kesilgan = nginxConf({ ...sayt, apiYollar: ['/api'], apiKes: true }, { ipv6: false, acmeDir: null, ssl: null });
+  assert.match(kesilgan, /proxy_pass http:\/\/127\.0\.0\.1:3000\/;/);
+});
+
+test('www yonaltirish', () => {
+  const sayt = { domain: 'a.uz', aliases: ['www.a.uz'], www: 'asosiyga', port: 3000, upstream: '127.0.0.1', uploadMb: 10 };
+  const http = nginxConf(sayt, { ipv6: false, acmeDir: '/var/www/nginxuz-acme', ssl: null });
+  assert.match(http, /server_name www\.a\.uz;[\s\S]*?acme-challenge[\s\S]*?return 301 \$scheme:\/\/a\.uz\$request_uri;/);
+  assert.match(http, /server_name a\.uz;/);
+  const https = nginxConf({ ...sayt, www: 'wwwga' }, { ipv6: false, acmeDir: '/var/www/nginxuz-acme', ssl: { cert: '/c', key: '/k' } });
+  assert.equal(https.split('return 301 https://www.a.uz$request_uri;').length - 1, 2);
+  assert.equal(https.split('acme-challenge').length - 1, 1);
+  const alohida = nginxConf({ ...sayt, www: 'yoq' }, { ipv6: false, acmeDir: null, ssl: null });
+  assert.match(alohida, /server_name a\.uz www\.a\.uz;/);
+  assert.doesNotMatch(alohida, /return 301/);
+});
+
+test('cloudflare', () => {
+  assert.equal(t.cloudflaremi('104.21.5.9'), true);
+  assert.equal(t.cloudflaremi('172.67.1.1'), true);
+  assert.equal(t.cloudflaremi('8.8.8.8'), false);
+  const m = nginxConf({ domain: 'a.uz', aliases: [], port: 3000, upstream: '127.0.0.1', uploadMb: 10, cloudflare: true }, { ipv6: false, acmeDir: null, ssl: null });
+  assert.match(m, /set_real_ip_from 104\.16\.0\.0\/13;/);
+  assert.match(m, /real_ip_header CF-Connecting-IP;/);
+});
+
+test('backend manzillari va papka', () => {
+  assert.deepEqual(t.yollarAjrat('/api, socket.io/ /media'), ['/api', '/socket.io', '/media']);
+  assert.equal(t.yollarAjrat('/api;x'), null);
+  assert.equal(t.yollarAjrat('/'), null);
+  assert.equal(t.papkaTozala('dist'), null);
+  assert.equal(t.papkaTozala('/var/www/a;b'), null);
+  assert.equal(t.papkaTozala('/var/www/a{b'), null);
+});
+
+test('yangi bayroqlar', () => {
+  const o = ajrat(['ozgartir', 'a.uz', '--papka', '/var/www/a', '--api', '/v1', '--kes', '--no-spa', '--www', 'WWWGA', '--tur', 'aralash']);
+  assert.equal(o.papka, '/var/www/a');
+  assert.equal(o.api, '/v1');
+  assert.equal(o.kes, true);
+  assert.equal(o.spa, false);
+  assert.equal(o.www, 'wwwga');
+  assert.throws(() => ajrat(['--tur', 'boshqa']));
+  assert.throws(() => ajrat(['--www', 'ha']));
+});

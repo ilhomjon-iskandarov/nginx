@@ -100,9 +100,9 @@ const malumot = (m) => console.log(`  ${m}`);
 const jarayon = (m) => console.log(rang.xira(`… ${m}`));
 const bosh = () => console.log('');
 
-function qadam(n, jami, nom) {
+function qadam(n, nom) {
   console.log('');
-  console.log(rang.qalin(rang.kok(`[${n}/${jami}] ${nom}`)));
+  console.log(rang.qalin(rang.kok(`[${n}] ${nom}`)));
 }
 
 function banner(versiya) {

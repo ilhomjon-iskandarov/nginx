@@ -1,6 +1,6 @@
 {
   "name": "nginxuz",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Nginx sozlamasini (config) savol-javob orqali o'zi yozib beradigan o'zbek tilidagi CLI",
   "bin": {
     "nginxuz": "bin/nginxuz.js"
